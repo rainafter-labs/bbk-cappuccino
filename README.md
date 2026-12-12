@@ -18,8 +18,7 @@
 
 | 维度 | 核心能力 | 负责组件 |
 | --- | --- | --- |
-| **硬件与固件模拟** | `MT6235B`（`ARM926EJ-S` / `Nucleus RTOS` / `MAUI`）指令执行、64 KiB 页对齐 MMIO、50 路优先级中断、TDMA 节拍、双盘 FAT16（`C:\` / `D:\`）与虚拟 TF/SD 卡（`E:\`） | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) |
-| **功能机体验与联网** | `240×320` 6 图层彩屏、内置与 JBlend Java 游戏、音乐播放器（MP3/AAC/MIDI）、英语词典与英语学堂、摄像头拍照录像、虚拟 SIM 与 HTTPS→XHTML-MP 网页转码代理 | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) |
+| **硬件、固件与系统模拟** | `MT6235B`（`ARM926EJ-S` / `Nucleus RTOS` / `MAUI`）指令执行、MMIO 与 50 路中断、双盘 FAT16（`C:\` / `D:\`）与虚拟 SD 卡（`E:\`）、`240×320` 6 图层彩屏、Java/内置游戏、音乐播放器、英语学堂/词典、摄像头与 HTTPS→XHTML-MP 联网转码 | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) |
 | **1:1 3D 外观资产** | `47 × 113 × 13.6 mm` 实机比例、黑白双配色、非全贴合屏幕（`0.76 mm` 空气层）、双层透明水晶键帽、Cairo 13 张程序化纹理与 5 组外设法线锚点 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) |
 | **3D 桌面壳与交互** | Tauri v2（`wry` / `cef` 双运行时泛型）、增量 LCD 快速路径与 AgX 后处理、8 通道 WebAudio 混音（预留 HRTF 空间化节点边界）、多 GPU 切换、固件保险库、键盘与手柄映射 | [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) |
 | **工作区与五平台发行** | `meta` 多仓库编排、本地源码联调切换、TS/Rust/Python 契约与 Sidecar 握手验证、跨仓库发版调度与 `release.lock.json` 锁定打包 | **bbk-cappuccino**（本仓库） |
