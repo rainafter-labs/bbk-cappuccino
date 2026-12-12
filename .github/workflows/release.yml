@@ -1,0 +1,157 @@
+name: 产品集成与发布
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      emulator:
+        description: 模拟器版本（留空自动解析）
+        type: string
+      blender:
+        description: 模型版本（留空自动解析）
+        type: string
+  schedule:
+    - cron: '17 4 * * *'
+  repository_dispatch:
+    types: [upstream-release]
+permissions:
+  contents: read
+concurrency:
+  group: product-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      desktop: ${{ steps.lock.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: rainafter-labs/bbk-cappuccino-desktop
+          path: desktop
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
+      - id: lock
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BBK_EMULATOR_VERSION: ${{ inputs.emulator }}
+          BBK_BLENDER_VERSION: ${{ inputs.blender }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]] && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p release.lock.json
+            jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '.product == $tag and .workspace == $sha' release.lock.json
+          else
+            (cd desktop && pnpm install --frozen-lockfile && node tools/upstreams/src/cli.mjs resolve ../lock.json)
+            jq --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '. + {product: $tag, workspace: $sha}' lock.json > release.lock.json
+          fi
+          jq -e '.desktop.dirty == false and (.desktop.commit | test("^[a-f0-9]{40}$"))' release.lock.json
+          echo "desktop=$(jq -r .desktop.commit release.lock.json)" >> "$GITHUB_OUTPUT"
+          jq '{desktop,emulator:.emulator.version,blender:.blender.version}' release.lock.json >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: product-lock
+          path: release.lock.json
+          overwrite: true
+
+  freeze:
+    needs: resolve
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: product-lock
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p release.lock.json -D previous
+            cmp previous/release.lock.json release.lock.json
+          else
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes release.lock.json
+          fi
+
+  build:
+    needs: [resolve, freeze]
+    if: >-
+      always() && !cancelled() && needs.resolve.result == 'success' &&
+      (needs.freeze.result == 'success' || needs.freeze.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rainafter-labs/bbk-cappuccino-desktop
+          ref: ${{ needs.resolve.outputs.desktop }}
+          path: desktop
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: product-lock
+          path: .build
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.7.0
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
+      - working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm upstreams:fetch
+          pnpm upstreams:verify
+          pnpm build
+          pnpm typecheck
+          pnpm test
+          cargo test --locked -p bbk-protocol
+          cargo test --locked --test sidecar_handshake
+          cargo build --locked --release -p bbk-cappuccino-desktop --features custom-protocol
+      - run: python tools/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: portable-${{ matrix.os }}
+          path: .build/BBK-Cappuccino-*
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' && needs.build.result == 'success'
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: portable-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(find . -name '*.sha256' | wc -l)" -eq 5
+          sha256sum --check ./*.sha256
+          test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" BBK-Cappuccino-* --clobber
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false
