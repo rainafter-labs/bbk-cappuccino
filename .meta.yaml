@@ -1,6 +1,6 @@
 projects:
   emulator:
-    repo: https://github.com/rainafter-labs/BBK-Cappuccino-Emulator.git
+    repo: https://github.com/rainafter-labs/bbk-cappuccino-emulator.git
     branch: main
     tags: [python, runtime]
   blender:
