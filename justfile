@@ -45,10 +45,15 @@ test:
     cd desktop && pnpm test
     cd desktop && cargo test --locked --workspace
 
+# 分别检查暂存和未暂存的修改，避免同一行的改动相互抵消。
+check-diff:
+    meta --strict --parallel exec git diff --cached --check
+    meta --strict --parallel exec git diff --check
+
 check: sync
     cd desktop && pnpm lint && pnpm fmt:check
     cd desktop && pnpm build && pnpm typecheck
     just test-contracts
     just test
     cd desktop && cargo deny check licenses
-    meta exec git diff --check
+    just check-diff
