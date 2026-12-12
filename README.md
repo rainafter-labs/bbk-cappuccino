@@ -100,7 +100,7 @@ just dev
 | `just sync-release` / `just dev-release` | 按 `release.lock.json` 拉取远端发行制品并切换到发布态校验；`dev-release` 额外启动应用 |
 | `just test-contracts` | 校验上游契约、TS/Rust 双端 `bbk-protocol` 金标样本、设备描述与 meshopt 优化后 GLB 节点 |
 | `just test-integration` | 运行真实 Sidecar 握手与异常退出集成测试 |
-| `just test` / `just check` | 执行 Python/TS/Rust 测试，或切回本地源码执行 lint、格式、构建、契约、单测与 `cargo deny` 许可证检查 |
+| `just test` / `just check` | 执行 Python/TS/Rust 测试，或切回本地源码执行 lint、格式、构建、契约、单测与 `pnpm license:check` 许可证检查 |
 
 > **协作提醒**：四个仓库各自拥有独立 `.git` 目录与提交规范（根仓库提供 `.agents/skills/commit-message` 与 `.agents/skills/commit-message-groups` 技能）。提交前使用 `meta git status` 检查各仓库状态，分别提交改动；不要执行带清理选项的 `meta git update`，也不要将 `emulator.toml`、固件、数据盘或 `desktop/upstreams.local.toml` 提交到 Git。
 
@@ -122,6 +122,8 @@ just test-integration
 python3 tools/package.py
 ```
 
+打包前请确保本地 Blender 仓库已有清单锁定的提交。每个平台同时生成便携包、`*-sources.zip` 对应源码和各自的 SHA-256 文件。二进制包中的 `SOURCE.md` 说明如何获取并重建源码，`THIRD-PARTY-NOTICES.md` 汇总许可和署名。两份归档须在同一发布页面提供。缺少源码或许可文件的旧版 Sidecar 会被拒绝。
+
 如需切回本地源码联调，执行 `just sync`。
 
 ## 合规与版权声明
@@ -136,6 +138,6 @@ python3 tools/package.py
 | 范围 | 许可证（SPDX） | 边界说明 |
 | --- | --- | --- |
 | **bbk-cappuccino**（本工作区根仓库） | `GPL-3.0-or-later` | 维护多仓库编排、联合验证与打包发布脚本（见 [LICENSE](LICENSE)） |
-| [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | `GPL-3.0-or-later` | 通过 `cargo deny check licenses` 校验传递依赖兼容性 |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `GPL-2.0-only` | 仅作为独立 `mtk6235-sidecar` 子进程通过 stdio 协议通信，不静态链接进桌面端 |
+| [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | `GPL-3.0-or-later` | `pnpm license:check` 分别检查 Cargo 依赖与 Node 生产依赖 |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `GPL-2.0-only` | 独立进程通过 stdio 通信。协议规范和合成样本按其随附的 MIT 许可复用 |
 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | `GPL-2.0-or-later`（脚本）<br/>`CC-BY-SA-4.0 OR GPL-2.0-or-later`（模型纹理）<br/>`OFL-1.1`（内嵌字体） | 随包分发 `LICENSE`、`LICENSES/*.txt` 与 `ATTRIBUTION.md` |

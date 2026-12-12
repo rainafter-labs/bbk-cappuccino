@@ -75,5 +75,6 @@ check: sync
     cd desktop && pnpm build && pnpm typecheck
     just test-contracts
     just test
-    cd desktop && cargo deny check licenses
+    cd desktop && pnpm license:check
+    python3 -m unittest discover -s tools
     just check-diff

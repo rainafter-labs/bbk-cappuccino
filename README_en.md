@@ -100,7 +100,7 @@ The first `just bootstrap` syncs the frozen Python environment and desktop depen
 | `just sync-release` / `just dev-release` | Fetches and verifies upstream release artifacts from `release.lock.json`; `dev-release` also launches the app |
 | `just test-contracts` | Verifies upstream contracts, TS/Rust `bbk-protocol` golden fixtures, device manifest, and optimized GLB nodes |
 | `just test-integration` | Runs real `mtk6235-sidecar` handshake and exit-handling integration tests |
-| `just test` / `just check` | Runs Python/TS/Rust tests, or switches to local sources and runs lint, format, build, contracts, tests, and `cargo deny` |
+| `just test` / `just check` | Runs Python/TS/Rust tests, or switches to local sources and runs lint, formatting, builds, contracts, tests and `pnpm license:check` |
 
 > **Collaboration Note**: Each of the four repositories has its own `.git` directory and commit guidelines (this root repo also provides `.agents/skills/commit-message` and `.agents/skills/commit-message-groups`). Check repository status with `meta git status` and commit each repository separately. Never run destructive `meta git update` cleanup flags or commit `emulator.toml`, firmware files, disk images, or `desktop/upstreams.local.toml`.
 
@@ -122,6 +122,8 @@ just test-integration
 python3 tools/package.py
 ```
 
+The local Blender repository must contain the pinned commit. Publish the portable bundle, matching `*-sources.zip` and both SHA-256 files together on the same release page. Each bundle includes `SOURCE.md` with rebuild instructions and `THIRD-PARTY-NOTICES.md` with attributions. Packaging rejects older Sidecars missing sources or license files.
+
 Run `just sync` afterward to return to local source co-development.
 
 ## Legal Notice & Disclaimer
@@ -136,6 +138,6 @@ Workspace tools, configuration, and packaging scripts in this repository are lic
 | Component | License (SPDX) | Boundary |
 | --- | --- | --- |
 | **bbk-cappuccino** (root workspace) | `GPL-3.0-or-later` | Multi-repo orchestration, integration CI, and packaging tools (see [LICENSE](LICENSE)) |
-| [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | `GPL-3.0-or-later` | Transitive Rust/Node dependencies audited via `cargo deny check licenses` |
-| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `GPL-2.0-only` | Executed strictly as a standalone `mtk6235-sidecar` child process over stdio without static linking |
+| [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | `GPL-3.0-or-later` | `pnpm license:check` checks Cargo and production Node dependencies separately |
+| [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `GPL-2.0-only` | Independent process over stdio. The specification and synthetic fixtures can be reused under their accompanying MIT license |
 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | `GPL-2.0-or-later` (scripts)<br/>`CC-BY-SA-4.0 OR GPL-2.0-or-later` (assets)<br/>`OFL-1.1` (bundled fonts) | Ships `LICENSE`, `LICENSES/*.txt`, and `ATTRIBUTION.md` inside exported bundles |

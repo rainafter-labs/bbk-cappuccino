@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       desktop: ${{ steps.lock.outputs.desktop }}
+      blender: ${{ steps.lock.outputs.blender }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,6 +53,8 @@ jobs:
           fi
           jq -e '.desktop.dirty == false and (.desktop.commit | test("^[a-f0-9]{40}$"))' release.lock.json
           echo "desktop=$(jq -r .desktop.commit release.lock.json)" >> "$GITHUB_OUTPUT"
+          jq -e '.blender.commit | test("^[a-f0-9]{40}$")' release.lock.json
+          echo "blender=$(jq -r .blender.commit release.lock.json)" >> "$GITHUB_OUTPUT"
           jq '{desktop,emulator:.emulator.version,blender:.blender.version}' release.lock.json >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
@@ -99,6 +102,12 @@ jobs:
           ref: ${{ needs.resolve.outputs.desktop }}
           path: desktop
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: rainafter-labs/bbk-cappuccino-blender
+          ref: ${{ needs.resolve.outputs.blender }}
+          path: blender
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: product-lock
@@ -114,6 +123,11 @@ jobs:
           version: 11.7.0
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
+      - if: runner.os == 'Linux'
+        uses: taiki-e/install-action@cargo-deny
+      - if: runner.os == 'Linux'
+        working-directory: desktop
+        run: cargo deny check licenses
       - working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
@@ -128,6 +142,7 @@ jobs:
           cargo test --locked -p bbk-protocol
           cargo test --locked --test sidecar_handshake
           cargo build --locked --release -p bbk-cappuccino-desktop --features custom-protocol
+      - run: python -m unittest discover -s tools
       - run: python tools/package.py
       - uses: actions/upload-artifact@v4
         with:
@@ -150,7 +165,8 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(find . -name '*.sha256' | wc -l)" -eq 5
+          test "$(find . -name '*.sha256' | wc -l)" -eq 10
+          test "$(find . -name '*-sources.zip' | wc -l)" -eq 5
           sha256sum --check ./*.sha256
           test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true
           gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" BBK-Cappuccino-* --clobber

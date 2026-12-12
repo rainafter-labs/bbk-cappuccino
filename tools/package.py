@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """按白名单组装可移植发行目录，不复制开发机配置与固件。"""
 import hashlib
 import json
@@ -7,6 +8,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+from distribution import check_sidecar, prepare_distribution
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "desktop"
@@ -31,12 +34,15 @@ def stage(dest, profile):
     for name in ("upstreams.toml", "LICENSE"):
         shutil.copy2(APP / name, dest)
     sidecar = Path("emulator/sidecar") / triple
-    shutil.copytree(VENDOR / sidecar, dest / "vendor" / sidecar, symlinks=True)
+    bundle = check_sidecar(VENDOR / sidecar, lock["emulator"], triple)
+    staged = dest / "vendor" / sidecar / bundle.name
+    shutil.copytree(bundle, staged, symlinks=True)
     for name in ("upstreams.resolved.json", "release.lock.json"):
         shutil.copy2(VENDOR / name, dest / "vendor")
     for name in ("LICENSE", "ATTRIBUTION.md"):
         shutil.copy2(VENDOR / "blender/i518" / name, dest / ("Blender-" + name))
     shutil.copytree(VENDOR / "blender/i518/LICENSES", dest / "LICENSES")
+    prepare_distribution(ROOT, dest, lock, triple, staged, dest.parent / f"BBK-Cappuccino-{triple}-sources.zip")
     return triple
 
 
@@ -46,9 +52,12 @@ if __name__ == "__main__":
         dest = Path(tmp) / "BBK-Cappuccino"
         dest.mkdir()
         target = stage(dest, "release")
-        archive = Path(shutil.make_archive(str(OUTPUT / ("BBK-Cappuccino-" + target)),
+        archive = Path(shutil.make_archive(str(Path(tmp) / ("BBK-Cappuccino-" + target)),
                        "zip" if os.name == "nt" else "gztar", tmp, dest.name))
-        with archive.open("rb") as f:
-            digest = hashlib.file_digest(f, "sha256").hexdigest()
-        Path(str(archive) + ".sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
-        print(archive)
+        for artifact in (Path(tmp) / f"BBK-Cappuccino-{target}-sources.zip", archive):
+            with artifact.open("rb") as f:
+                digest = hashlib.file_digest(f, "sha256").hexdigest()
+            artifact.replace(OUTPUT / artifact.name)
+            (OUTPUT / (artifact.name + ".sha256")).write_text(
+                f"{digest}  {artifact.name}\n", encoding="ascii", newline="\n")
+            print(OUTPUT / artifact.name)

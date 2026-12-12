@@ -60,5 +60,7 @@ jobs:
           blender-5.3.1-linux-x64/blender -b --python-exit-code 1 --python-expr 'from PIL import Image'
           echo "$RUNNER_TEMP/blender-5.3.1-linux-x64" >> "$GITHUB_PATH"
       - run: python3 tools/workspace.py bootstrap
+      - run: python3 -m unittest discover -s tools
+      - run: cd desktop && pnpm license:node
       - run: cd emulator && uv run --frozen pytest -q tests/test_protocol.py
       - run: cd desktop && pnpm test && cargo test --locked --workspace
