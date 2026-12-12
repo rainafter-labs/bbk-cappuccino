@@ -1,6 +1,26 @@
 default:
     @just --list
 
+# 查看各仓库的分支和本地改动
+status:
+    @meta --parallel git status -sb
+
+# 查看工作区结构和项目依赖
+context:
+    @meta context --no-status
+
+# 查询依赖指定项目的下游仓库
+affected project:
+    @meta project dependents -- {{quote(project)}}
+
+# 列出跨仓库工作树
+worktrees:
+    @meta git worktree list
+
+# 以 JSON 输出参与联合验证的仓库及其提交
+snapshot:
+    @meta --strict --parallel --json --fields project,stdout git rev-parse HEAD
+
 doctor:
     meta project check
     python3 tools/workspace.py doctor

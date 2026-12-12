@@ -2,13 +2,13 @@ projects:
   emulator:
     repo: https://github.com/rainafter-labs/bbk-cappuccino-emulator.git
     branch: main
-    tags: [python, runtime]
+    tags: [python, runtime, protocol]
   blender:
     repo: https://github.com/rainafter-labs/bbk-cappuccino-blender.git
     branch: main
-    tags: [blender, assets]
+    tags: [blender, assets, model]
   desktop:
     repo: https://github.com/rainafter-labs/bbk-cappuccino-desktop.git
     branch: main
-    tags: [rust, typescript, application]
+    tags: [rust, typescript, application, protocol, model]
     depends_on: [emulator, blender]
