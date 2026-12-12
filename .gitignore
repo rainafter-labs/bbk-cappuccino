@@ -1,0 +1,10 @@
+/emulator/
+/blender/
+/desktop/
+/web
+/qemu/
+/model/
+/model.git.backup/
+/.build/
+/.env*
+**/__pycache__/
