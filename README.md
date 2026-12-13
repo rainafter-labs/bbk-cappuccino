@@ -108,8 +108,8 @@ just dev
 
 本仓库的自动化工作流包含两条路径（详见证件见[构建与发行](docs/releases.md)）：
 
-- **最新源码联合验证**（[.github/workflows/integration.yml](.github/workflows/integration.yml)）：在 `main` 推送、PR、手动触发与每周定时运行，拉取三子仓库最新代码执行 Blender 导出、协议、前端与 Rust 联合测试。
-- **产品集成与五平台发布**（[.github/workflows/release.yml](.github/workflows/release.yml)）：在每日 UTC 04:17、收到上游 `upstream-release` dispatch 通知或推送产品 `v*` 标签时运行；五个平台（`linux-x64`、`linux-arm64`、`macos-arm64`、`macos-x64`、`windows-x64`）消费同一份 `release.lock.json`，复验下载摘要与真实 Sidecar 握手后由 [tools/package.py](tools/package.py) 组装未签名的便携发行包并校验 SHA256。
+- **Source Integration**（[.github/workflows/integration.yml](.github/workflows/integration.yml)）：在 `main` 推送、PR、手动触发与每周定时运行，拉取三子仓库最新代码执行 Blender 导出、协议、前端与 Rust 联合测试。
+- **Product Build and Release**（[.github/workflows/release.yml](.github/workflows/release.yml)）：在每日 UTC 04:17、收到上游 `upstream-release` dispatch 通知或推送产品 `v*` 标签时运行；五个平台（`linux-x64`、`linux-arm64`、`macos-arm64`、`macos-x64`、`windows-x64`）消费同一份 `release.lock.json`，复验下载摘要与真实 Sidecar 握手后由 [tools/package.py](tools/package.py) 组装未签名的便携发行包并校验 SHA256。
 
 本地复现指定发行组合或最新锁定版：
 

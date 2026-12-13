@@ -1,4 +1,4 @@
-name: 最新源码联合验证
+name: Source Integration
 on:
   push:
     branches: [main]
@@ -10,35 +10,43 @@ permissions:
   contents: read
 jobs:
   source:
+    name: Validate source integration
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out workspace
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out emulator
+        uses: actions/checkout@v4
         with:
           repository: rainafter-labs/bbk-cappuccino-emulator
           path: emulator
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out Blender project
+        uses: actions/checkout@v4
         with:
           repository: rainafter-labs/bbk-cappuccino-blender
           path: blender
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out desktop
+        uses: actions/checkout@v4
         with:
           repository: rainafter-labs/bbk-cappuccino-desktop
           path: desktop
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
         with:
           version: 11.7.0
-      - uses: astral-sh/setup-uv@v6
-      - name: 安装系统依赖与 Blender
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+      - name: Install system dependencies and Blender
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
@@ -59,8 +67,17 @@ jobs:
           "$python_bin" -m pip install --only-binary=:all: Pillow==12.2.0
           blender-5.3.1-linux-x64/blender -b --python-exit-code 1 --python-expr 'from PIL import Image'
           echo "$RUNNER_TEMP/blender-5.3.1-linux-x64" >> "$GITHUB_PATH"
-      - run: python3 tools/workspace.py bootstrap
-      - run: python3 -m unittest discover -s tools
-      - run: cd desktop && pnpm license:node
-      - run: cd emulator && uv run --frozen pytest -q tests/test_protocol.py
-      - run: cd desktop && pnpm test && cargo test --locked --workspace
+      - name: Bootstrap workspace
+        run: python3 tools/workspace.py bootstrap
+      - name: Run workspace tool tests
+        run: python3 -m unittest discover -s tools
+      - name: Check Node.js licenses
+        run: cd desktop && pnpm license:node
+      - name: Run emulator protocol tests
+        run: cd emulator && uv run --frozen pytest -q tests/test_protocol.py
+      - name: Run frontend tests
+        working-directory: desktop
+        run: pnpm test
+      - name: Run Rust workspace tests
+        working-directory: desktop
+        run: cargo test --locked --workspace

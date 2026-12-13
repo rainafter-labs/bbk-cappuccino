@@ -2,8 +2,8 @@
 
 ## 两条验证路径
 
-- 最新源码联合验证在主分支推送、PR、手动触发及每周定时任务中运行。它从三个组件仓库克隆源码，导出 Blender 模型，执行协议、前端和 Rust 测试。
-- 产品集成与发布工作流在每天 UTC 04:17 或收到 `upstream-release` 通知后生成候选构建。手动运行可以指定不带 v 的模拟器和模型版本。只有向主仓库推送产品版本标签才进入发布阶段。
+- `Source Integration` 工作流在主分支推送、PR、手动触发及每周定时任务中运行。它从三个组件仓库克隆源码，导出 Blender 模型，执行协议、前端和 Rust 测试。
+- `Product Build and Release` 工作流在每天 UTC 04:17 或收到 `upstream-release` 通知后生成候选构建。手动运行可以指定不带 v 的模拟器和模型版本。只有向主仓库推送产品版本标签才进入发布阶段。
 
 即时通知可选。在模拟器与 Blender 的 Actions secrets 中配置 `BBK_DISPATCH_TOKEN`，仅授权目标产品仓库发送 repository dispatch 所需的权限。未配置时依靠定时检查。工作流使用公开资源读取组件。
 

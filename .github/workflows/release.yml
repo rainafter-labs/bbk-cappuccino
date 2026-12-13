@@ -1,4 +1,4 @@
-name: 产品集成与发布
+name: Product Build and Release
 on:
   push:
     tags: ['v*']
@@ -22,23 +22,28 @@ concurrency:
 
 jobs:
   resolve:
+    name: Resolve release versions
     runs-on: ubuntu-24.04
     outputs:
       desktop: ${{ steps.lock.outputs.desktop }}
       blender: ${{ steps.lock.outputs.blender }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out desktop
+        uses: actions/checkout@v4
         with:
           repository: rainafter-labs/bbk-cappuccino-desktop
           path: desktop
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
         with:
           version: 11.7.0
-      - id: lock
+      - name: Resolve release lock
+        id: lock
         env:
           GITHUB_TOKEN: ${{ github.token }}
           BBK_EMULATOR_VERSION: ${{ inputs.emulator }}
@@ -56,23 +61,27 @@ jobs:
           jq -e '.blender.commit | test("^[a-f0-9]{40}$")' release.lock.json
           echo "blender=$(jq -r .blender.commit release.lock.json)" >> "$GITHUB_OUTPUT"
           jq '{desktop,emulator:.emulator.version,blender:.blender.version}' release.lock.json >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - name: Upload release lock
+        uses: actions/upload-artifact@v4
         with:
           name: product-lock
           path: release.lock.json
           overwrite: true
 
   freeze:
+    name: Freeze release lock
     needs: resolve
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download release lock
+        uses: actions/download-artifact@v4
         with:
           name: product-lock
-      - env:
+      - name: Create draft or verify existing release lock
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -83,6 +92,7 @@ jobs:
           fi
 
   build:
+    name: Build ${{ matrix.os }}
     needs: [resolve, freeze]
     if: >-
       always() && !cancelled() && needs.resolve.result == 'success' &&
@@ -93,58 +103,111 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out workspace
+        uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out desktop
+        uses: actions/checkout@v4
         with:
           repository: rainafter-labs/bbk-cappuccino-desktop
           ref: ${{ needs.resolve.outputs.desktop }}
           path: desktop
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - name: Check out Blender project
+        uses: actions/checkout@v4
         with:
           repository: rainafter-labs/bbk-cappuccino-blender
           ref: ${{ needs.resolve.outputs.blender }}
           path: blender
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - name: Download release lock
+        uses: actions/download-artifact@v4
         with:
           name: product-lock
           path: .build
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: '3.14'
-      - uses: actions/setup-node@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 24
-      - uses: pnpm/action-setup@v4
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
         with:
           version: 11.7.0
-      - if: runner.os == 'Linux'
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
-      - if: runner.os == 'Linux'
+      - name: Install cargo-deny
+        if: runner.os == 'Linux'
         uses: taiki-e/install-action@cargo-deny
-      - if: runner.os == 'Linux'
+      - name: Check Rust licenses
+        if: runner.os == 'Linux'
         working-directory: desktop
         run: cargo deny check licenses
-      - working-directory: desktop
+      - name: Install desktop dependencies
+        working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
         shell: bash
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm upstreams:fetch
-          pnpm upstreams:verify
-          pnpm build
-          pnpm typecheck
-          pnpm test
-          cargo test --locked -p bbk-protocol
-          cargo test --locked --test sidecar_handshake
-          cargo build --locked --release -p bbk-cappuccino-desktop --features custom-protocol
-      - run: python -m unittest discover -s tools
-      - run: python tools/package.py
-      - uses: actions/upload-artifact@v4
+        run: pnpm install --frozen-lockfile
+      - name: Fetch upstream artifacts
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: pnpm upstreams:fetch
+      - name: Verify upstream artifacts
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: pnpm upstreams:verify
+      - name: Build frontend
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: pnpm build
+      - name: Check frontend types
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: pnpm typecheck
+      - name: Run frontend tests
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: pnpm test
+      - name: Run Rust protocol tests
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: cargo test --locked -p bbk-protocol
+      - name: Test sidecar handshake
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: cargo test --locked --test sidecar_handshake
+      - name: Build desktop application
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        shell: bash
+        run: cargo build --locked --release -p bbk-cappuccino-desktop --features custom-protocol
+      - name: Run packaging tool tests
+        run: python -m unittest discover -s tools
+      - name: Package portable application
+        run: python tools/package.py
+      - name: Upload portable artifacts
+        uses: actions/upload-artifact@v4
         with:
           name: portable-${{ matrix.os }}
           path: .build/BBK-Cappuccino-*
@@ -152,17 +215,20 @@ jobs:
           overwrite: true
 
   publish:
+    name: Publish release
     needs: build
     if: github.event_name == 'push' && needs.build.result == 'success'
     permissions:
       contents: write
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download portable artifacts
+        uses: actions/download-artifact@v4
         with:
           pattern: portable-*
           merge-multiple: true
-      - env:
+      - name: Verify checksums and publish release
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
           test "$(find . -name '*.sha256' | wc -l)" -eq 10
