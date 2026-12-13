@@ -8,9 +8,9 @@
 
 简体中文 | [English](README_en.md) · [开发指南](CONTRIBUTING.md) · [架构与契约](docs/architecture.md) · [构建与发行](docs/releases.md)
 
-**BBK Cappuccino** 是**步步高（BBK）i518 / i518B 音乐手机**的跨平台 3D 桌面模拟器与多仓库产品发布工作区，原生支持 **Linux（x64 / ARM64）**、**macOS（Apple Silicon / Intel）** 与 **Windows（x64）**。
+**BBK Cappuccino** 是**步步高（BBK）i518 / i518B 音乐手机**的跨平台 3D 桌面模拟器项目，原生支持 **Linux（x64 / ARM64）**、**macOS（Apple Silicon / Intel）** 与 **Windows（x64）**。
 
-项目将三个物理与许可证解耦的上游组件整合为完整桌面应用：由 **Unicorn（ARM926EJ-S / MT6235B）** 模拟器运行未修改原厂固件，由 **1:1 实测 Blender 资产管线** 提供黑白双配色非全贴合 3D 机身，再经 **Tauri v2 + React Three Fiber + Three.js** 桌面壳呈现可交互棚拍体验与音频/外设控制。本仓库负责多仓库工作区编排（`meta` + `just`）、最新源码联合验证与基于统一 `release.lock.json` 的五平台便携包构建发布。
+本仓库（`bbk-cappuccino`）自身**不包含**模拟器引擎、3D 模型源文件或桌面应用代码，仅维护多仓库清单（[`.meta.yaml`](.meta.yaml)）、联合任务脚本（[`justfile`](justfile)、[`tools/workspace.py`](tools/workspace.py)）、自动化验证工作流（[`.github/workflows/integration.yml`](.github/workflows/integration.yml)）与发行打包工具（[`.github/workflows/release.yml`](.github/workflows/release.yml)、[`tools/package.py`](tools/package.py)、[`tools/distribution.py`](tools/distribution.py)）。它通过这些可复现的脚本与清单，将三个独立演进、独立许可的组件仓库整合为统一产品：由 **Unicorn（ARM926EJ-S / MT6235B）** 模拟器运行未修改原厂固件，由 **1:1 实测 Blender 资产管线** 提供黑白双配色非全贴合 3D 机身，再经 **Tauri v2 + React Three Fiber + Three.js** 桌面壳呈现可交互棚拍体验与音频/外设控制。
 
 > **定位与合规边界**：本项目定位于**计算机底层系统学习实验平台**与**停产功能机数字保存**。四个仓库均**不包含、不提供、也不分发任何原厂固件二进制（`ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0`）、`.sym` 符号表或受版权保护的商业资源**。运行真实系统需由用户自行提供从合法持有的实体设备提取的固件；无固件时可在桌面端切换至 `Mock` 传输模式预览 3D 机身、按键联动与本地音频。
 
@@ -21,7 +21,7 @@
 | **硬件、固件与系统模拟** | `MT6235B`（`ARM926EJ-S` / `Nucleus RTOS` / `MAUI`）指令执行、MMIO 与 50 路中断、双盘 FAT16（`C:\` / `D:\`）与虚拟 SD 卡（`E:\`）、`240×320` 6 图层彩屏、Java/内置游戏、音乐播放器、英语学堂/词典、摄像头与 HTTPS→XHTML-MP 联网转码 | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) |
 | **1:1 3D 外观资产** | `47 × 113 × 13.6 mm` 实机比例、黑白双配色、非全贴合屏幕（`0.76 mm` 空气层）、双层透明水晶键帽、Cairo 13 张程序化纹理与 5 组外设法线锚点 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) |
 | **3D 桌面壳与交互** | Tauri v2（`wry` / `cef` 双运行时泛型）、增量 LCD 快速路径与 AgX 后处理、8 通道 WebAudio 混音（预留 HRTF 空间化节点边界）、多 GPU 切换、固件保险库、键盘与手柄映射 | [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) |
-| **工作区与五平台发行** | `meta` 多仓库编排、本地源码联调切换、TS/Rust/Python 契约与 Sidecar 握手验证、跨仓库发版调度与 `release.lock.json` 锁定打包 | **bbk-cappuccino**（本仓库） |
+| **多仓库串联、联合验证与打包发行** | `.meta.yaml` 跨仓库克隆与本地源码联调切换、TS/Rust/Python 契约与 Sidecar 握手验证、跨仓库发版调度及基于 `release.lock.json` 的五平台便携包与源码归档打包 | **bbk-cappuccino**（本仓库） |
 
 ## 四仓库体系与相互配合
 
@@ -38,7 +38,7 @@ flowchart LR
         DSK["bbk-cappuccino-desktop<br/>GPL-3.0-or-later · Tauri v2 + R3F + Rust"]
     end
 
-    subgraph Hub["本仓库（工作区编排 · 联合验证 · 产品发布）"]
+    subgraph Integration["本仓库（.meta.yaml · justfile · tools/ · .github/workflows/）"]
         ROOT["bbk-cappuccino<br/>meta + just + CI + release.lock.json"]
     end
 
@@ -54,7 +54,7 @@ flowchart LR
 
 | 目录 / 仓库 | 角色 | 核心交付物与配合方式 | 许可证 |
 | --- | --- | --- | --- |
-| 根目录 · [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) | 工作区中枢与产品发布 | 维护 `.meta.yaml`、`justfile`、[tools/workspace.py](tools/workspace.py) 与 [tools/package.py](tools/package.py)；运行最新源码联合验证，并按 [Desktop `upstreams.toml`](https://github.com/rainafter-labs/bbk-cappuccino-desktop/blob/main/upstreams.toml) 解析生成唯一 `release.lock.json`，打包五平台便携发行版 | `GPL-3.0-or-later` |
+| 根目录 · [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) | 集成验证与打包分发 | 维护 [`.meta.yaml`](.meta.yaml)、[`justfile`](justfile)、[tools/workspace.py](tools/workspace.py)、[tools/package.py](tools/package.py) 与 [tools/distribution.py](tools/distribution.py)；运行最新源码联合验证，并按 [Desktop `upstreams.toml`](https://github.com/rainafter-labs/bbk-cappuccino-desktop/blob/main/upstreams.toml) 解析生成唯一 `release.lock.json`，打包五平台便携发行版与对应源码归档 | `GPL-3.0-or-later` |
 | `emulator/` · [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | 硬件与固件模拟引擎 | 提供 `mtk6235` CLI/GUI 与 `mtk6235-sidecar` 无头子进程；维护大端 stdio 二进制协议 `v1` 规范与 20 组金标样本；发布 5 平台 `mtk6235-sidecar-*.tar.zst` 后可通知本仓库触发产品集成 | `GPL-2.0-only` |
 | `blender/` · [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | 3D 机身资产与导出管线 | 从 `i518.blend` 通过 `export_web.py` / `verify_web_export.py` 输出未压缩 `bbk-i518-web-<ver>.zip`（含 `i518.glb`、`manifest.json`、16 组按键 `node`/`baseNode`、屏幕占位与 5 个锚点）；发版后可通知本仓库验证并锁定 | 脚本 `GPL-2.0-or-later`；模型纹理 `CC-BY-SA-4.0 OR GPL-2.0-or-later`；字体 `OFL-1.1` |
 | `desktop/` · [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | 3D 桌面应用与契约消费端 | 通过 `upstreams.toml` 声明兼容范围，并支持 `upstreams.local.toml` 链接同级源码联调；消费端执行 `gltf-transform`（meshopt）优化、TS/Rust 双端 `bbk-protocol` 校验、Tauri 中枢与 3D/音频渲染 | `GPL-3.0-or-later` |
@@ -89,7 +89,7 @@ just dev
 
 首次 `just bootstrap` 会冻结同步模拟器 Python 环境与桌面端依赖，若缺少本地模型导出物则自动启动 Blender 在后台生成 Web 资产包（耗时取决于硬件，后续复用已有导出物）。修改模型、纹理或导出脚本后运行 `just assets` 重新导出校验并构建桌面端。
 
-### 常用工作区命令
+### `justfile` 常用联合命令
 
 | 命令 | 说明 |
 | --- | --- |
@@ -128,16 +128,16 @@ python3 tools/package.py
 
 ## 合规与版权声明
 
-1. **不含原厂固件与商业资源**：本工作区及各组件仓库均不提供或分发原厂固件、`.sym` 符号表、出厂内置资料或第三方版权图片/词典数据。真实系统运行所需的固件须由用户从合法持有的设备自行提取，且仅限个人学习、教学研究与数字保存用途。
+1. **不含原厂固件与商业资源**：本仓库及各组件仓库均不提供或分发原厂固件、`.sym` 符号表、出厂内置资料或第三方版权图片/词典数据。真实系统运行所需的固件须由用户从合法持有的设备自行提取，且仅限个人学习、教学研究与数字保存用途。
 2. **商标声明**：文档、模型与界面中涉及的“步步高（BBK）”“vivo”“SRS”“WOW HD”及第三方预装软件名称归各自原权利人所有。本项目为独立非商业技术复原，与原厂商无隶属、授权或合作关系。
 
 ## 开源许可证
 
-本工作区仓库工具、配置文件与构建脚本采用 **[GNU General Public License v3.0 or later（GPL-3.0-or-later）](LICENSE)** 分发。各组件源码、模型、纹理与字体继续遵循各自仓库及随附许可文件：
+本仓库的工具脚本、配置文件与工作流定义采用 **[GNU General Public License v3.0 or later（GPL-3.0-or-later）](LICENSE)** 分发。各组件源码、模型、纹理与字体继续遵循各自仓库及随附许可文件：
 
 | 范围 | 许可证（SPDX） | 边界说明 |
 | --- | --- | --- |
-| **bbk-cappuccino**（本工作区根仓库） | `GPL-3.0-or-later` | 维护多仓库编排、联合验证与打包发布脚本（见 [LICENSE](LICENSE)） |
+| **bbk-cappuccino**（本仓库） | `GPL-3.0-or-later` | 维护多仓库清单、联合验证脚本与打包发行工具（见 [LICENSE](LICENSE)） |
 | [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | `GPL-3.0-or-later` | `pnpm license:check` 分别检查 Cargo 依赖与 Node 生产依赖 |
 | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `GPL-2.0-only` | 独立进程通过 stdio 通信。协议规范和合成样本按其随附的 MIT 许可复用 |
 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | `GPL-2.0-or-later`（脚本）<br/>`CC-BY-SA-4.0 OR GPL-2.0-or-later`（模型纹理）<br/>`OFL-1.1`（内嵌字体） | 随包分发 `LICENSE`、`LICENSES/*.txt` 与 `ATTRIBUTION.md` |

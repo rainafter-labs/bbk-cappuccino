@@ -8,9 +8,9 @@
 
 [简体中文](README.md) | English · [Contributing Guide](CONTRIBUTING.md) · [Architecture & Contracts](docs/architecture.md) · [Builds & Releases](docs/releases.md)
 
-**BBK Cappuccino** is the cross-platform 3D desktop emulator and multi-repository release workspace for the **BBK i518 / i518B Music Phone**, natively supporting **Linux (x64 / ARM64)**, **macOS (Apple Silicon / Intel)**, and **Windows (x64)**.
+**BBK Cappuccino** is a cross-platform 3D desktop emulator project for the **BBK i518 / i518B Music Phone**, natively supporting **Linux (x64 / ARM64)**, **macOS (Apple Silicon / Intel)**, and **Windows (x64)**.
 
-The project brings together three physically and license-decoupled upstream repositories into one desktop product: an **Unicorn (`ARM926EJ-S` / `MT6235B`)** emulator running unmodified retail firmware, a **1:1 real-scale Blender asset pipeline** featuring white and black colorways with a non-laminated display, and a **Tauri v2 + React Three Fiber + Three.js** desktop shell with studio rendering and audio/peripheral controls. This root repository orchestrates multi-repo development (`meta` + `just`), integration verification across latest sources, and five-platform portable packaging from a single `release.lock.json`.
+This repository (`bbk-cappuccino`) contains **no** emulator engine, 3D model sources, or desktop application code of its own; it tracks only the multi-repo manifest ([`.meta.yaml`](.meta.yaml)), task runner scripts ([`justfile`](justfile), [`tools/workspace.py`](tools/workspace.py)), integration CI ([`.github/workflows/integration.yml`](.github/workflows/integration.yml)), and release packaging pipeline ([`.github/workflows/release.yml`](.github/workflows/release.yml), [`tools/package.py`](tools/package.py), [`tools/distribution.py`](tools/distribution.py)). Through these reproducible manifests and scripts, it connects three independently versioned and licensed component repositories into a unified product: an **Unicorn (`ARM926EJ-S` / `MT6235B`)** emulator running unmodified retail firmware, a **1:1 real-scale Blender asset pipeline** featuring white and black colorways with a non-laminated display, and a **Tauri v2 + React Three Fiber + Three.js** desktop shell with studio rendering and audio/peripheral controls.
 
 > **Scope & Legal Boundary**: This project is dedicated to **computer systems education** and **digital preservation of a discontinued feature phone**. None of the four repositories **contain, provide, or distribute any retail firmware binaries (`ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`), `.sym` symbol tables, or copyrighted commercial assets**. Running real firmware requires supplying files legally extracted from hardware you own; without firmware, you can switch the desktop app to `Mock` transport mode to inspect the 3D hardware, key animations, and local audio preview.
 
@@ -21,7 +21,7 @@ The project brings together three physically and license-decoupled upstream repo
 | **Hardware, Firmware & System Emulation** | `MT6235B` (`ARM926EJ-S` / `Nucleus RTOS` / `MAUI`) execution, MMIO & 50-line CIRQ, dual-partition FAT16 (`C:\` / `D:\`) & virtual SD (`E:\`), `240×320` 6-layer LCD, native & JBlend Java games, Music Player, English dictionaries & *English Hall*, camera, virtual SIM, and HTTPS→XHTML-MP web proxy | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) |
 | **1:1 3D Visual Assets** | Real-world `47 × 113 × 13.6 mm` dimensions, white & black colorways, non-laminated screen (`0.76 mm` air gap), two-layer crystal keycaps, 13 procedural Cairo textures, and 5 outward-normal peripheral anchors | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) |
 | **3D Desktop Shell & Interaction** | Tauri v2 (`wry` / `cef` generic runtime), incremental LCD fast path & AgX post-processing, 8-channel WebAudio mixer (with graph boundary reserved for HRTF spatialization), multi-GPU selection, firmware vault, and keyboard/gamepad presets | [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) |
-| **Workspace & 5-Platform Releases** | `meta` multi-repo orchestration, local source linking, TS/Rust/Python contract & sidecar handshake verification, cross-repo release dispatch, and `release.lock.json` portable packaging | **bbk-cappuccino** (this repo) |
+| **Integration, Verification & 5-Platform Packaging** | `.meta.yaml` multi-repo cloning & local source linking, TS/Rust/Python contract & sidecar handshake verification, cross-repo release dispatch, and `release.lock.json`-pinned portable & source archives | **bbk-cappuccino** (this repo) |
 
 ## Four-Repo Architecture & Collaboration
 
@@ -38,7 +38,7 @@ flowchart LR
         DSK["bbk-cappuccino-desktop<br/>GPL-3.0-or-later · Tauri v2 + R3F + Rust"]
     end
 
-    subgraph Hub["Root Workspace (Orchestration · Verification · Releases)"]
+    subgraph Integration["This Repo (.meta.yaml · justfile · tools/ · .github/workflows/)"]
         ROOT["bbk-cappuccino<br/>meta + just + CI + release.lock.json"]
     end
 
@@ -54,7 +54,7 @@ flowchart LR
 
 | Directory / Repo | Role | Deliverables & Collaboration Mechanism | License |
 | --- | --- | --- | --- |
-| Root · [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) | Workspace hub & product releases | Maintains `.meta.yaml`, `justfile`, [tools/workspace.py](tools/workspace.py), and [tools/package.py](tools/package.py); runs latest-source integration CI, resolves [Desktop `upstreams.toml`](https://github.com/rainafter-labs/bbk-cappuccino-desktop/blob/main/upstreams.toml) into a single `release.lock.json`, and packages five-platform portable bundles | `GPL-3.0-or-later` |
+| Root · [bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino) | Integration verification & release packaging | Maintains [`.meta.yaml`](.meta.yaml), [`justfile`](justfile), [tools/workspace.py](tools/workspace.py), [tools/package.py](tools/package.py), and [tools/distribution.py](tools/distribution.py); runs latest-source integration CI, resolves [Desktop `upstreams.toml`](https://github.com/rainafter-labs/bbk-cappuccino-desktop/blob/main/upstreams.toml) into a single `release.lock.json`, and packages five-platform portable bundles & `*-sources.zip` | `GPL-3.0-or-later` |
 | `emulator/` · [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | Hardware & firmware emulator | Provides both the `mtk6235` CLI/GUI and headless `mtk6235-sidecar`; owns the big-endian stdio binary protocol `v1` spec and 20 golden fixtures; publishes 5-platform `mtk6235-sidecar-*.tar.zst` archives and dispatches `upstream-release` to this repo | `GPL-2.0-only` |
 | `blender/` · [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | 3D phone assets & export pipeline | Exports uncompressed `bbk-i518-web-<ver>.zip` from `i518.blend` via `export_web.py` / `verify_web_export.py` (`i518.glb`, `manifest.json`, 16 key `node`/`baseNode` pairs, screen placeholder, 5 anchors); dispatches `upstream-release` on tagged releases | Scripts `GPL-2.0-or-later`; assets `CC-BY-SA-4.0 OR GPL-2.0-or-later`; fonts `OFL-1.1` |
 | `desktop/` · [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | 3D desktop shell & consumer | Declares supported ranges in `upstreams.toml` and links sibling source checkouts via `upstreams.local.toml`; runs `gltf-transform` (meshopt) optimization, dual TS/Rust `bbk-protocol` codecs, Tauri hub, and 3D/audio rendering | `GPL-3.0-or-later` |
@@ -73,7 +73,7 @@ Download the portable archive for your platform from [GitHub Releases](https://g
 
 ### Option B: Desktop UI, Shaders, or Audio Only
 
-You do not need the full four-repo workspace. Clone [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) standalone and run `pnpm upstreams:fetch && pnpm upstreams:verify` to pull verified Sidecar and Blender Web bundles directly from GitHub Releases.
+You do not need to clone all four repositories. Clone [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) standalone and run `pnpm upstreams:fetch && pnpm upstreams:verify` to pull verified Sidecar and Blender Web bundles directly from GitHub Releases.
 
 ### Option C: Full Four-Repo Co-Development
 
@@ -89,7 +89,7 @@ just dev
 
 The first `just bootstrap` syncs the frozen Python environment and desktop dependencies, and runs Blender headless to export the Web asset bundle if missing (reused on subsequent runs). Run `just assets` after modifying source models, textures, or export scripts.
 
-### Common Workspace Commands
+### Common `justfile` Commands
 
 | Command | Behavior |
 | --- | --- |
@@ -128,16 +128,16 @@ Run `just sync` afterward to return to local source co-development.
 
 ## Legal Notice & Disclaimer
 
-1. **No Retail Firmware or Commercial Assets**: Neither this workspace nor any component repository provides or distributes retail firmware, `.sym` symbol tables, factory data packs, or copyrighted dictionaries/media. Firmware required to boot the OS must be extracted by the user from legitimately owned hardware strictly for personal study, research, and digital preservation.
+1. **No Retail Firmware or Commercial Assets**: Neither this repository nor any component repository provides or distributes retail firmware, `.sym` symbol tables, factory data packs, or copyrighted dictionaries/media. Firmware required to boot the OS must be extracted by the user from legitimately owned hardware strictly for personal study, research, and digital preservation.
 2. **Trademarks**: Brand names and marks such as "BBK", "步步高", "vivo", "SRS", "WOW HD", and third-party pre-installed software names belong to their respective owners. This project is an independent non-commercial reconstruction with no affiliation or endorsement.
 
 ## License
 
-Workspace tools, configuration, and packaging scripts in this repository are licensed under **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)**. Each component repository retains its own license:
+Scripts, configuration files, and workflow definitions in this repository are licensed under **[GNU General Public License v3.0 or later (`GPL-3.0-or-later`)](LICENSE)**. Each component repository retains its own license:
 
 | Component | License (SPDX) | Boundary |
 | --- | --- | --- |
-| **bbk-cappuccino** (root workspace) | `GPL-3.0-or-later` | Multi-repo orchestration, integration CI, and packaging tools (see [LICENSE](LICENSE)) |
+| **bbk-cappuccino** (this repo) | `GPL-3.0-or-later` | Multi-repo manifest, integration CI scripts, and packaging tools (see [LICENSE](LICENSE)) |
 | [bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop) | `GPL-3.0-or-later` | `pnpm license:check` checks Cargo and production Node dependencies separately |
 | [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator) | `GPL-2.0-only` | Independent process over stdio. The specification and synthetic fixtures can be reused under their accompanying MIT license |
 | [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender) | `GPL-2.0-or-later` (scripts)<br/>`CC-BY-SA-4.0 OR GPL-2.0-or-later` (assets)<br/>`OFL-1.1` (bundled fonts) | Ships `LICENSE`, `LICENSES/*.txt`, and `ATTRIBUTION.md` inside exported bundles |
