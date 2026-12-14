@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 from distribution import check_sidecar, prepare_distribution
 
@@ -137,6 +138,36 @@ def stage_resources(dest, profile, target_triple=None):
     return triple, lock, binary_path
 
 
+def run_hdiutil_create(volname, src_dir, dmg_path, attempts=5, backoff_seconds=2.0):
+    """调用 `hdiutil create` 生成压缩 DMG，对 macOS CI 偶发的 Spotlight `Resource busy` 竞争自动退避重试。"""
+    cmd = [
+        "hdiutil", "create",
+        "-volname", volname,
+        "-srcfolder", str(src_dir),
+        "-ov",
+        "-format", "UDZO",
+        str(dmg_path),
+    ]
+    for attempt in range(1, attempts + 1):
+        res = subprocess.run(cmd, capture_output=True, text=True)
+        if res.returncode == 0:
+            if res.stdout:
+                sys.stdout.write(res.stdout)
+            return
+        detail = (res.stderr or "") + (res.stdout or "")
+        if "Resource busy" in detail and attempt < attempts:
+            dmg_path.unlink(missing_ok=True)
+            wait = backoff_seconds * attempt
+            print(f"[package] hdiutil Resource busy (attempt {attempt}/{attempts}), retrying in {wait:.1f}s...", flush=True)
+            time.sleep(wait)
+            continue
+        if res.stdout:
+            sys.stdout.write(res.stdout)
+        if res.stderr:
+            sys.stderr.write(res.stderr)
+        raise subprocess.CalledProcessError(res.returncode, cmd, output=res.stdout, stderr=res.stderr)
+
+
 def package_macos_dmg(tmp_dir, resources_dir, binary_path, tauri_conf, version_label, out_name):
     dmg_stage = tmp_dir / "dmg-stage"
     dmg_stage.mkdir()
@@ -154,16 +185,11 @@ def package_macos_dmg(tmp_dir, resources_dir, binary_path, tauri_conf, version_l
     subprocess.run(["codesign", "--force", "--sign", "-", str(app_bundle)], check=True)
     subprocess.run(["codesign", "--verify", "--verbose=2", str(app_bundle)], check=True)
     os.symlink("/Applications", dmg_stage / "Applications")
+    # Why: 告知 macOS Spotlight 不要索引临时挂载卷，降低 `hdiutil create` 在 CI 上遇到 `Resource busy` 的概率。
+    (dmg_stage / ".metadata_never_index").touch()
 
     dmg_path = tmp_dir / out_name
-    subprocess.run([
-        "hdiutil", "create",
-        "-volname", tauri_conf.get("productName", "BBK Cappuccino"),
-        "-srcfolder", str(dmg_stage),
-        "-ov",
-        "-format", "UDZO",
-        str(dmg_path),
-    ], check=True)
+    run_hdiutil_create(tauri_conf.get("productName", "BBK Cappuccino"), dmg_stage, dmg_path)
     return dmg_path
 
 

@@ -4,8 +4,10 @@
 import json
 from pathlib import Path
 import plistlib
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from ci_summary import (
     parse_cargo_test_log,
@@ -20,6 +22,7 @@ from package import (
     assemble_macos_app,
     locate_binary,
     resolve_version_label,
+    run_hdiutil_create,
 )
 from release_notes import (
     encode_lock_marker,
@@ -164,3 +167,22 @@ class ReleaseToolsTests(unittest.TestCase):
         self.assertIn("BBK-Cappuccino-v0.2.0-macos-arm64.dmg", notes)
         self.assertIn("xattr -cr", notes)
         self.assertEqual(extract_lock_from_body(notes), SAMPLE_LOCK)
+
+    def test_hdiutil_retries_on_resource_busy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dmg = root / "out.dmg"
+            calls = []
+
+            def fake_run(cmd, **_kwargs):
+                calls.append(cmd)
+                if len(calls) < 3:
+                    dmg.write_bytes(b"partial")
+                    return subprocess.CompletedProcess(cmd, 1, "", "hdiutil: create failed - Resource busy\n")
+                dmg.write_bytes(b"ok")
+                return subprocess.CompletedProcess(cmd, 0, "created\n", "")
+
+            with patch("package.subprocess.run", side_effect=fake_run), patch("package.time.sleep"):
+                run_hdiutil_create("BBK Cappuccino", root, dmg, attempts=4, backoff_seconds=0.1)
+            self.assertEqual(len(calls), 3)
+            self.assertEqual(dmg.read_bytes(), b"ok")
