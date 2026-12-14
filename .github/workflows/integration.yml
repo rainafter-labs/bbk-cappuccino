@@ -14,70 +14,106 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Check out workspace
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check out emulator
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: rainafter-labs/bbk-cappuccino-emulator
           path: emulator
           persist-credentials: false
       - name: Check out Blender project
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: rainafter-labs/bbk-cappuccino-blender
           path: blender
           fetch-depth: 0
           persist-credentials: false
       - name: Check out desktop
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: rainafter-labs/bbk-cappuccino-desktop
           path: desktop
           persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11.7.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
       - name: Set up uv
-        uses: astral-sh/setup-uv@v6
+        uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true
+      - name: Cache Rust toolchain build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop -> target
+          cache-on-failure: true
+      - name: Cache Blender 5.3.1 toolchain
+        id: blender-cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/blender-5.3.1-linux-x64
+          key: blender-5.3.1-linux-x64-pillow-12.2.0
       - name: Install system dependencies and Blender
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
-          cd "$RUNNER_TEMP"
-          file=blender-5.3.1-linux-x64.tar.xz
-          for host in download.blender.org mirrors.ocf.berkeley.edu/blender mirror.clarkson.edu/blender ftp.halifax.rwth-aachen.de/blender; do
-            if curl -fsSL --connect-timeout 15 --max-time 300 "https://$host/release/Blender5.3/$file" -o "$file" &&
-              echo "32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe  $file" | sha256sum -c -; then
-              break
-            fi
+          if [ "${{ steps.blender-cache.outputs.cache-hit }}" != "true" ]; then
+            cd "$RUNNER_TEMP"
+            file=blender-5.3.1-linux-x64.tar.xz
+            for host in download.blender.org mirrors.ocf.berkeley.edu/blender mirror.clarkson.edu/blender ftp.halifax.rwth-aachen.de/blender; do
+              if curl -fsSL --connect-timeout 15 --max-time 300 "https://$host/release/Blender5.3/$file" -o "$file" &&
+                echo "32949925325bb85ee4273ea4c05841aa7abad81c5549c1543409f6824bc182fe  $file" | sha256sum -c -; then
+                break
+              fi
+              rm -f "$file"
+            done
+            test -s "$file"
+            tar -xf "$file"
             rm -f "$file"
-          done
-          test -s "$file"
-          tar -xf "$file"
-          # Why: 官方 Blender 使用独立的 Python，宿主机的 Pillow 对导出脚本不可见。
-          python_bin=$(find blender-5.3.1-linux-x64/5.3/python/bin -name 'python3.*' -type f -executable -print -quit)
-          "$python_bin" -m ensurepip
-          "$python_bin" -m pip install --only-binary=:all: Pillow==12.2.0
-          blender-5.3.1-linux-x64/blender -b --python-exit-code 1 --python-expr 'from PIL import Image'
+            # Why: 官方 Blender 使用独立的 Python，宿主机的 Pillow 对导出脚本不可见。
+            python_bin=$(find blender-5.3.1-linux-x64/5.3/python/bin -name 'python3.*' -type f -executable -print -quit)
+            "$python_bin" -m ensurepip
+            "$python_bin" -m pip install --only-binary=:all: Pillow==12.2.0
+          fi
+          "$RUNNER_TEMP/blender-5.3.1-linux-x64/blender" -b --python-exit-code 1 --python-expr 'from PIL import Image'
           echo "$RUNNER_TEMP/blender-5.3.1-linux-x64" >> "$GITHUB_PATH"
       - name: Bootstrap workspace
         run: python3 tools/workspace.py bootstrap
       - name: Run workspace tool tests
-        run: python3 -m unittest discover -s tools
+        run: |
+          set -o pipefail
+          python3 -m unittest discover -s tools -v 2>&1 | tee "$RUNNER_TEMP/python-tools.log"
       - name: Check Node.js licenses
         run: cd desktop && pnpm license:node
       - name: Run emulator protocol tests
-        run: cd emulator && uv run --frozen pytest -q tests/test_protocol.py
+        run: |
+          set -o pipefail
+          (cd emulator && uv run --frozen pytest -q tests/test_protocol.py) 2>&1 | tee "$RUNNER_TEMP/pytest-emulator.log"
       - name: Run frontend tests
         working-directory: desktop
-        run: pnpm test
+        env:
+          BBK_VITEST_REPORT_DIR: ${{ runner.temp }}/vitest-reports
+        run: pnpm turbo run test --force
       - name: Run Rust workspace tests
         working-directory: desktop
-        run: cargo test --locked --workspace
+        run: |
+          set -o pipefail
+          cargo test --locked --workspace 2>&1 | tee "$RUNNER_TEMP/cargo-workspace.log"
+      - name: Publish integration test summary
+        if: always()
+        run: |
+          python3 tools/ci_summary.py test-report \
+            --title "Source Integration Test Report" \
+            --vitest-dir "${{ runner.temp }}/vitest-reports" \
+            --workspace-root "${{ github.workspace }}/desktop" \
+            --log-suite "Workspace Tools::unittest::$RUNNER_TEMP/python-tools.log" \
+            --log-suite "Emulator Protocol::pytest::$RUNNER_TEMP/pytest-emulator.log" \
+            --log-suite "Rust Workspace::cargo::$RUNNER_TEMP/cargo-workspace.log"

@@ -28,29 +28,39 @@ jobs:
       desktop: ${{ steps.lock.outputs.desktop }}
       blender: ${{ steps.lock.outputs.blender }}
     steps:
+      - name: Check out workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Check out desktop
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: rainafter-labs/bbk-cappuccino-desktop
           path: desktop
           persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11.7.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
       - name: Resolve release lock
         id: lock
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
           BBK_EMULATOR_VERSION: ${{ inputs.emulator }}
           BBK_BLENDER_VERSION: ${{ inputs.blender }}
         run: |
           if [[ "$GITHUB_REF" == refs/tags/* ]] && gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p release.lock.json
+            gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json body -q .body > existing-body.md
+            if ! python3 tools/release_notes.py extract-lock existing-body.md --output release.lock.json 2>/dev/null; then
+              gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p release.lock.json
+            fi
             jq -e --arg tag "$GITHUB_REF_NAME" --arg sha "$GITHUB_SHA" '.product == $tag and .workspace == $sha' release.lock.json
           else
             (cd desktop && pnpm install --frozen-lockfile && node tools/upstreams/src/cli.mjs resolve ../lock.json)
@@ -60,9 +70,9 @@ jobs:
           echo "desktop=$(jq -r .desktop.commit release.lock.json)" >> "$GITHUB_OUTPUT"
           jq -e '.blender.commit | test("^[a-f0-9]{40}$")' release.lock.json
           echo "blender=$(jq -r .blender.commit release.lock.json)" >> "$GITHUB_OUTPUT"
-          jq '{desktop,emulator:.emulator.version,blender:.blender.version}' release.lock.json >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/ci_summary.py resolve-lock release.lock.json
       - name: Upload release lock
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: product-lock
           path: release.lock.json
@@ -76,8 +86,12 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Download release lock
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: product-lock
       - name: Create draft or verify existing release lock
@@ -85,132 +99,270 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p release.lock.json -D previous
-            cmp previous/release.lock.json release.lock.json
+            gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json body -q .body > existing-body.md
+            if ! python3 tools/release_notes.py extract-lock existing-body.md --output previous.lock.json 2>/dev/null; then
+              gh release download "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" -p release.lock.json -O previous.lock.json
+            fi
+            diff -u <(jq -S . previous.lock.json) <(jq -S . release.lock.json)
           else
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes release.lock.json
+            python3 tools/release_notes.py draft-body release.lock.json --output draft-body.md
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --notes-file draft-body.md
           fi
 
-  build:
-    name: Build ${{ matrix.os }}
+  frontend:
+    name: Build & verify frontend
     needs: [resolve, freeze]
     if: >-
       always() && !cancelled() && needs.resolve.result == 'success' &&
       (needs.freeze.result == 'success' || needs.freeze.result == 'skipped')
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-2022]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out workspace
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Check out desktop
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: rainafter-labs/bbk-cappuccino-desktop
           ref: ${{ needs.resolve.outputs.desktop }}
           path: desktop
           persist-credentials: false
-      - name: Check out Blender project
-        uses: actions/checkout@v4
-        with:
-          repository: rainafter-labs/bbk-cappuccino-blender
-          ref: ${{ needs.resolve.outputs.blender }}
-          path: blender
-          persist-credentials: false
       - name: Download release lock
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: product-lock
           path: .build
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
       - name: Set up pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 11.7.0
-      - name: Install Linux dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - name: Install zstd
+        run: sudo apt-get update && sudo apt-get install -y zstd
       - name: Install cargo-deny
-        if: runner.os == 'Linux'
         uses: taiki-e/install-action@cargo-deny
       - name: Check Rust licenses
-        if: runner.os == 'Linux'
         working-directory: desktop
         run: cargo deny check licenses
       - name: Install desktop dependencies
         working-directory: desktop
+        run: pnpm install --frozen-lockfile
+      - name: Check Node.js licenses
+        working-directory: desktop
+        run: pnpm license:node
+      - name: Fetch upstream artifacts
+        working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        run: pnpm upstreams:fetch
+      - name: Verify upstream artifacts
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        run: pnpm upstreams:verify
+      - name: Build frontend
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        run: pnpm build
+      - name: Check frontend types
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+        run: pnpm typecheck
+      - name: Run frontend tests
+        working-directory: desktop
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+          BBK_VITEST_REPORT_DIR: ${{ runner.temp }}/vitest-reports
+        run: pnpm turbo run test --force
+      - name: Publish frontend test summary
+        if: always()
+        run: |
+          python3 tools/ci_summary.py test-report \
+            --title "Frontend & Contract Test Report" \
+            --vitest-dir "${{ runner.temp }}/vitest-reports" \
+            --workspace-root "${{ github.workspace }}/desktop"
+      - name: Upload built frontend
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: desktop/apps/desktop/dist
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: [resolve, freeze, frontend]
+    if: >-
+      always() && !cancelled() && needs.resolve.result == 'success' &&
+      needs.frontend.result == 'success' &&
+      (needs.freeze.result == 'success' || needs.freeze.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            cross: false
+          - name: linux-arm64
+            os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            cross: false
+          - name: macos-arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            cross: false
+          - name: macos-x64
+            os: macos-15
+            target: x86_64-apple-darwin
+            cross: true
+          - name: windows-x64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            cross: false
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out workspace
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check out desktop
+        uses: actions/checkout@v7
+        with:
+          repository: rainafter-labs/bbk-cappuccino-desktop
+          ref: ${{ needs.resolve.outputs.desktop }}
+          path: desktop
+          persist-credentials: false
+      - name: Download release lock
+        uses: actions/download-artifact@v8
+        with:
+          name: product-lock
+          path: .build
+      - name: Download built frontend
+        uses: actions/download-artifact@v8
+        with:
+          name: frontend-dist
+          path: desktop/apps/desktop/dist
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.7.0
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - name: Configure macOS x86_64 cross-compilation and Rosetta 2
+        if: matrix.cross == true
+        shell: bash
+        run: |
+          rustup target add "${{ matrix.target }}"
+          if ! /usr/bin/pgrep -q oahd && [ ! -f /Library/Apple/usr/share/rosetta/rosetta ]; then
+            softwareupdate --install-rosetta --agree-to-license
+          fi
+      - name: Cache Rust toolchain build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop -> target
+          key: ${{ matrix.name }}-${{ matrix.target }}
+          cache-on-failure: true
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
+      - name: Install desktop dependencies
+        working-directory: desktop
         shell: bash
         run: pnpm install --frozen-lockfile
       - name: Fetch upstream artifacts
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
         run: pnpm upstreams:fetch
       - name: Verify upstream artifacts
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
         run: pnpm upstreams:verify
-      - name: Build frontend
-        working-directory: desktop
-        env:
-          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-        shell: bash
-        run: pnpm build
-      - name: Check frontend types
-        working-directory: desktop
-        env:
-          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-        shell: bash
-        run: pnpm typecheck
-      - name: Run frontend tests
-        working-directory: desktop
-        env:
-          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-        shell: bash
-        run: pnpm test
       - name: Run Rust protocol tests
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
-        run: cargo test --locked -p bbk-protocol
+        run: |
+          set -o pipefail
+          TARGET_ARGS=()
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            TARGET_ARGS=(--target "${{ matrix.target }}")
+          fi
+          cargo test --locked --release "${TARGET_ARGS[@]}" -p bbk-protocol 2>&1 | tee "$RUNNER_TEMP/cargo-protocol.log"
       - name: Test sidecar handshake
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
-        run: cargo test --locked --test sidecar_handshake
+        run: |
+          set -o pipefail
+          TARGET_ARGS=()
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            TARGET_ARGS=(--target "${{ matrix.target }}")
+          fi
+          # Why: 使用与最终构建一致的 `--release --features custom-protocol`，避免在同 Job 内按 debug/release 双重编译全套 Tauri 依赖。
+          cargo test --locked --release "${TARGET_ARGS[@]}" --features custom-protocol --test sidecar_handshake 2>&1 | tee "$RUNNER_TEMP/cargo-sidecar.log"
       - name: Build desktop application
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
-        run: cargo build --locked --release -p bbk-cappuccino-desktop --features custom-protocol
+        run: |
+          TARGET_ARGS=()
+          if [ "${{ matrix.cross }}" = "true" ]; then
+            TARGET_ARGS=(--target "${{ matrix.target }}")
+          fi
+          cargo build --locked --release "${TARGET_ARGS[@]}" -p bbk-cappuccino-desktop --features custom-protocol
       - name: Run packaging tool tests
-        run: python -m unittest discover -s tools
-      - name: Package portable application
-        run: python tools/package.py
-      - name: Upload portable artifacts
-        uses: actions/upload-artifact@v4
+        shell: bash
+        run: |
+          set -o pipefail
+          python -m unittest discover -s tools -v 2>&1 | tee "$RUNNER_TEMP/python-tools.log"
+      - name: Publish platform test summary
+        if: always()
+        shell: bash
+        run: |
+          python tools/ci_summary.py test-report \
+            --title "Test Report (${{ matrix.name }} · ${{ matrix.target }})" \
+            --log-suite "Rust Protocol (bbk-protocol)::cargo::$RUNNER_TEMP/cargo-protocol.log" \
+            --log-suite "Rust Sidecar Handshake::cargo::$RUNNER_TEMP/cargo-sidecar.log" \
+            --log-suite "Packaging & Release Tools::unittest::$RUNNER_TEMP/python-tools.log"
+      - name: Package application
+        env:
+          BBK_TARGET_TRIPLE: ${{ matrix.target }}
+        shell: bash
+        run: python tools/package.py --target "${{ matrix.target }}"
+      - name: Upload platform package
+        uses: actions/upload-artifact@v7
         with:
-          name: portable-${{ matrix.os }}
-          path: .build/BBK-Cappuccino-*
+          name: release-${{ matrix.name }}
+          path: .build/release-stage
           include-hidden-files: true
           if-no-files-found: error
           overwrite: true
@@ -223,18 +375,31 @@ jobs:
       contents: write
     runs-on: ubuntu-24.04
     steps:
-      - name: Download portable artifacts
-        uses: actions/download-artifact@v4
+      - name: Check out workspace
+        uses: actions/checkout@v7
         with:
-          pattern: portable-*
+          persist-credentials: false
+      - name: Download release lock
+        uses: actions/download-artifact@v8
+        with:
+          name: product-lock
+      - name: Download platform packages
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
           merge-multiple: true
-      - name: Verify checksums and publish release
+          path: staged
+      - name: Verify checksums, generate bilingual notes and publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(find . -name '*.sha256' | wc -l)" -eq 10
-          test "$(find . -name '*-sources.zip' | wc -l)" -eq 5
-          sha256sum --check ./*.sha256
+          test "$(find staged/release-packages -maxdepth 1 -type f | wc -l)" -eq 5
+          test "$(find staged/release-checksums -maxdepth 1 -name '*.sha256' | wc -l)" -eq 5
+          (cd staged/release-packages && sha256sum --check ../release-checksums/*.sha256)
           test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true
-          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" BBK-Cappuccino-* --clobber
-          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft=false
+          python3 tools/release_notes.py generate release.lock.json \
+            --checksums-dir staged/release-checksums \
+            --manual-notes "docs/changelogs/${GITHUB_REF_NAME}.md" \
+            --output release-notes.md
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" staged/release-packages/* --clobber
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md --draft=false
