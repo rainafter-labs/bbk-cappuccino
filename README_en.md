@@ -69,7 +69,7 @@ flowchart LR
 
 ### Option A: End Users (Prebuilt Portable Bundles)
 
-Download the portable archive for your platform from [GitHub Releases](https://github.com/rainafter-labs/bbk-cappuccino/releases) (`.tar.gz` on Linux/macOS, `.zip` on Windows, verified with `.sha256`). Extract the full archive keeping `vendor/` and `LICENSES/` intact, then import your own legally dumped firmware in Settings or try `Mock` mode.
+Download the package for your platform from [GitHub Releases](https://github.com/rainafter-labs/bbk-cappuccino/releases) (installable `.dmg` for macOS Apple Silicon / Intel, `.zip` for Windows, and `.tar.gz` for Linux x64 / ARM64; SHA-256 digests are shown natively by GitHub and in the release notes). On macOS, open the `.dmg` and drag `BBK Cappuccino.app` into `Applications`; on Windows/Linux, extract the full archive keeping `vendor/` and `LICENSES/` intact, then import your own legally dumped firmware in Settings or try `Mock` mode.
 
 ### Option B: Desktop UI, Shaders, or Audio Only
 
@@ -109,7 +109,7 @@ The first `just bootstrap` syncs the frozen Python environment and desktop depen
 Automation in this repository follows two pipelines (see [Builds & Releases](docs/releases.md)):
 
 - **Latest-Source Integration** ([.github/workflows/integration.yml](.github/workflows/integration.yml)): Runs on `main` pushes, PRs, manual dispatch, and weekly schedule; checks out all component repos, exports Blender assets, and runs protocol, frontend, and Rust tests.
-- **Product Integration & 5-Platform Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): Runs daily at 04:17 UTC, on `upstream-release` dispatches from Emulator/Blender, or on `v*` product tags. All five targets (`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`) consume the exact same `release.lock.json`, re-verify checksums and real sidecar handshakes, and package unsigned portable archives via [tools/package.py](tools/package.py).
+- **Product Integration & 5-Platform Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): Runs daily at 04:17 UTC, on `upstream-release` dispatches from Emulator/Blender, or on `v*` product tags. A single `frontend` job builds and validates the frontend, contract tests, and license gates once; then all five targets (`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`, with `macos-x64` cross-compiled on Apple Silicon and handshake-tested via Rosetta 2) consume the same `release.lock.json`, package platform deliverables via [tools/package.py](tools/package.py), verify SHA-256 checksums, and publish only the 5 platform packages with bilingual release notes.
 
 Reproduce a release package locally:
 
@@ -122,7 +122,7 @@ just test-integration
 python3 tools/package.py
 ```
 
-The local Blender repository must contain the pinned commit. Publish the portable bundle, matching `*-sources.zip` and both SHA-256 files together on the same release page. Each bundle includes `SOURCE.md` with rebuild instructions and `THIRD-PARTY-NOTICES.md` with attributions. Packaging rejects older Sidecars missing sources or license files.
+Packaged outputs are written under `.build/release-stage/release-packages/` (with internal checksums in `release-checksums/`). Each bundle embeds `SOURCE.md` (linking to pinned commits and upstream releases), `THIRD-PARTY-NOTICES.md`, and `vendor/release.lock.json`. Packaging rejects older Sidecars missing sources or license files.
 
 Run `just sync` afterward to return to local source co-development.
 

@@ -11,8 +11,10 @@
 
 1. 在 Desktop 选定提交上读取兼容范围，按语义版本从高到低筛选稳定发行版。跳过草稿、预发布、平台不全、缺少摘要或契约不兼容的版本。网络错误和摘要不匹配会中止构建。
 2. 解析器固定上游提交、平台摘要、协议金标清单摘要和 Web ZIP 摘要。主仓库追加产品标签和工作区提交。各平台消费同一份 `release.lock.json`。
-3. 产品标签构建先把清单保存在 Release 草稿中。重试复用该清单。各平台重新校验下载内容、版本、目标平台及真实 Sidecar 握手。失败时保留草稿。
-4. 五个平台全部通过后校验便携包 SHA256，随后发布。Linux 与 macOS 为 tar.gz，Windows 为 ZIP。当前构建为未签名的便携目录，需要完整解压并保留 vendor 目录和许可材料。
+3. 产品标签构建先把锁定清单内嵌在 Release 草稿正文标记中（不向公开 Assets 挂载额外元数据文件）。重试时自动提取并校验该清单。前端构建与契约测试在 `frontend` 任务运行一次后复用至五个平台，各平台重新校验下载内容、版本、目标平台及真实 Sidecar 握手（`macos-x64` 在 `macos-15` 上交叉编译并通过 Rosetta 2 运行握手测试）。失败时保留草稿。
+4. 五个平台全部通过后在 `publish` 阶段校验 SHA-256 摘要，仅将 5 个面向用户的平台安装包上传至 Release（`BBK-Cappuccino-<ver>-macos-arm64.dmg`、`macos-x64.dmg`、`windows-x64.zip`、`linux-x64.tar.gz`、`linux-arm64.tar.gz`），并由 `tools/release_notes.py` 自动生成中英双语跨仓库更新日志后正式发布。macOS `.dmg` 内置标准 `BBK Cappuccino.app`（ad-hoc 签名）与 `/Applications` 快捷方式；Windows 与 Linux 为便携目录，需要完整解压并保留 `vendor/` 与许可材料。
+
+可在 `docs/changelogs/<tag>.md` 编写手工维护的双语发布亮点，发布脚本会自动置顶并拼接跨仓库提交明细。
 
 ## 本地复现
 
