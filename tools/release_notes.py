@@ -283,7 +283,7 @@ def render_release_notes(
         "",
         f"- Workspace: https://github.com/{workspace_repo}/tree/{workspace_sha}",
         f"- Desktop: https://github.com/{desktop_repo}/tree/{desktop_sha}",
-        f"- Emulator (with bundled `SOURCES/`): https://github.com/{emu_repo}/releases/tag/{emu['git_tag']}",
+        f"- Emulator (Source code & Unicorn source archive): https://github.com/{emu_repo}/releases/tag/{emu['git_tag']}",
         f"- Blender (3D `.blend` & export scripts): https://github.com/{bld_repo}/releases/tag/{bld['git_tag']}",
         "",
         "#### `release.lock.json`",

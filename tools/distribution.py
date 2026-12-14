@@ -43,7 +43,6 @@ def check_sources(folder):
         seen.add(match[2])
     if seen != {p.name for p in folder.iterdir()} - {"SHA256SUMS"} or not (
         "emulator.tar.gz" in seen and any(n.startswith("unicorn-") for n in seen)
-        and any(n.startswith("pygame_ce-") for n in seen)
     ):
         raise ValueError("Sidecar 源码清单不完整")
 
@@ -56,12 +55,22 @@ def check_sidecar(directory, pin, triple):
     meta = json.loads(manifests[0].read_bytes())
     if (meta["git_sha"], meta["version"], meta["target_triple"]) != (pin["commit"], pin["version"], triple):
         raise ValueError("Sidecar 版本、提交或平台与锁文件不符")
-    for name in ("LICENSE", "LICENSES/Python.txt", "LICENSES/unicorn/COPYING", "LICENSES/pygame-ce/LGPL.txt",
-                 "SOURCE.md", "THIRD-PARTY-NOTICES.md", "SOURCES/SHA256SUMS"):
+    for name in ("LICENSE", "LICENSES/Python.txt", "LICENSES/unicorn/COPYING",
+                 "SOURCE.md", "THIRD-PARTY-NOTICES.md"):
         path = bundle / name
         if not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"Sidecar 缺少 {name}，请使用包含源码及许可声明的发行版")
-    check_sources(bundle / "SOURCES")
+            raise ValueError(f"Sidecar 缺少 {name}，请使用包含源码说明及许可声明的发行版")
+    # 兼容历史版本（包内自带 SOURCES/）与新版精简包（由 GitHub Release 同页提供 Source code 与 Unicorn 源码包）。
+    sources_dir = bundle / "SOURCES"
+    if sources_dir.exists():
+        sums = sources_dir / "SHA256SUMS"
+        if not sums.is_file() or not sums.stat().st_size:
+            raise ValueError("Sidecar 缺少 SOURCES/SHA256SUMS，请使用包含源码及许可声明的发行版")
+        check_sources(sources_dir)
+    else:
+        source_md = (bundle / "SOURCE.md").read_text(encoding="utf-8")
+        if pin["commit"] not in source_md or "unicorn" not in source_md.lower():
+            raise ValueError("Sidecar SOURCE.md 缺少对应提交或 Unicorn 源码说明")
     return bundle
 
 
