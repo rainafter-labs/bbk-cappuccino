@@ -211,6 +211,7 @@ jobs:
         with:
           name: portable-${{ matrix.os }}
           path: .build/BBK-Cappuccino-*
+          include-hidden-files: true
           if-no-files-found: error
           overwrite: true
 
