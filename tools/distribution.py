@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""锁定产品源码、汇总许可并验证随包交付的 Sidecar。"""
+"""汇总分发许可、校验随包交付的 Sidecar 与依赖，并生成对应源码说明。"""
 
 import hashlib
 import json
@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import tomllib
-import zipfile
 
 
 # 部分 npm 包和 crate 省略了上游仓库根目录中的许可。按组件补齐，新增缺失项须人工审核。
@@ -115,7 +114,7 @@ def node_notices(app, lines, dest):
                 raise ValueError(f"缺少 Node 依赖版本 {item['name']}")
 
 
-def cargo_notices(app, lines, dest, triple, archive):
+def cargo_notices(app, lines, dest, triple):
     metadata = json.loads(subprocess.check_output([
         "cargo", "metadata", "--locked", "--format-version", "1", "--filter-platform", triple,
         "--features", "custom-protocol",
@@ -134,7 +133,6 @@ def cargo_notices(app, lines, dest, triple, archive):
         # Cargo 注册表的 src 与 cache 目录使用同一注册表标识。
         crate = path.parents[2] / "cache" / path.parent.name / f"{name}-{version}.crate"
         verify_checksum(crate, hashes[name, version, item["source"]])
-        archive.write(crate, f"cargo/{crate.name}")
         # 从已校验版本的公共依赖中复用完整的标准许可文本。
         if name == "cssparser":
             shutil.copyfile(path / "LICENSE", dest.parent / "MPL-2.0.txt")
@@ -144,14 +142,35 @@ def cargo_notices(app, lines, dest, triple, archive):
                ", ".join(item["authors"]), f"https://crates.io/crates/{name}/{version}")
 
 
-def prepare_distribution(root, dest, lock, triple, sidecar, output):
+def render_source_md(workspace, lock, sidecar_rel):
+    desktop_commit = lock["desktop"]["commit"]
+    emu = lock["emulator"]
+    bld = lock["blender"]
+    product = lock.get("product", "dev")
+    return (
+        "# 对应源码与可复现构建 / Corresponding Source\n\n"
+        f"本发行版（`{product}`）由以下锁定提交与上游发行制品构建，完整清单见随包附带的 `vendor/release.lock.json`。\n\n"
+        "| 组件 / Component | 仓库与提交 / Repository & Commit | 版本 / Release |\n"
+        "| --- | --- | --- |\n"
+        f"| Workspace | [rainafter-labs/bbk-cappuccino](https://github.com/rainafter-labs/bbk-cappuccino/tree/{workspace}) (`{workspace[:7]}`) | `{product}` |\n"
+        f"| Desktop | [rainafter-labs/bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop/tree/{desktop_commit}) (`{desktop_commit[:7]}`) | commit `{desktop_commit[:7]}` |\n"
+        f"| Emulator | [{emu['repo']}](https://github.com/{emu['repo']}/tree/{emu['commit']}) (`{emu['commit'][:7]}`) | [{emu['git_tag']}](https://github.com/{emu['repo']}/releases/tag/{emu['git_tag']}) |\n"
+        f"| Blender | [{bld['repo']}](https://github.com/{bld['repo']}/tree/{bld['commit']}) (`{bld['commit'][:7]}`) | [{bld['git_tag']}](https://github.com/{bld['repo']}/releases/tag/{bld['git_tag']}) |\n\n"
+        "按工作区 `.github/workflows/release.yml` 与 `docs/releases.md` 的步骤检出上述提交并放置 `vendor/release.lock.json` 即可完整复现构建。\n"
+        "Rust 与 Node 依赖分别由 `desktop/Cargo.lock` 与 `desktop/pnpm-lock.yaml` 锁定。\n\n"
+        f"[模拟器源码和构建方法]({sidecar_rel}/SOURCE.md) · [第三方声明](THIRD-PARTY-NOTICES.md)\n"
+    )
+
+
+def prepare_distribution(root, dest, lock, triple, sidecar):
     app = root / "desktop"
     licenses = dest / "LICENSES" / "dependencies"
     licenses.mkdir(parents=True)
     for name in ("MIT", "Inflector", "alloc-stdlib"):
         shutil.copyfile(root / "tools/notices" / f"{name}.txt", licenses.parent / f"{name}.txt")
+    sidecar_rel = sidecar.relative_to(dest).as_posix()
     lines = ["# 第三方许可与来源", "", "本清单包括构建依赖。每个组件保留上游许可。",
-             f"- [模拟器及原生库]({sidecar.relative_to(dest).as_posix()}/THIRD-PARTY-NOTICES.md)",
+             f"- [模拟器及原生库]({sidecar_rel}/THIRD-PARTY-NOTICES.md)",
              "- [机模、字体及商标](Blender-ATTRIBUTION.md)（对 GLB 进行了网格优化及压缩）",
              "- [Liquid Glass](LICENSES/liquid-glass.txt)（MIT）"]
     shutil.copyfile(app / "packages/ui/src/components/liquid-glass/LICENSE", dest / "LICENSES/liquid-glass.txt")
@@ -159,29 +178,17 @@ def prepare_distribution(root, dest, lock, triple, sidecar, output):
     workspace = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     if workspace != lock.get("workspace", workspace):
         raise ValueError("工作区提交与发布清单不符")
-    with zipfile.ZipFile(output, "x") as archive:
-        archive.write(dest / "vendor/release.lock.json", "release.lock.json")
-        # 使用提交对象取源码，避免复制开发机上的本地配置、固件和构建缓存。
-        for component, repo, commit in (
-            ("workspace", root, workspace), ("desktop", app, lock["desktop"]["commit"]),
-            ("blender", root / "blender", lock["blender"]["commit"]),
-        ):
-            if not re.fullmatch("[0-9a-f]{40}", commit):
-                raise ValueError(f"非法提交 {component}")
-            with archive.open(f"{component}.tar.gz", "w") as stream:
-                stream.write(subprocess.check_output(["git", "archive", "--format=tar.gz", commit], cwd=repo))
-        for path in sorted((sidecar / "SOURCES").iterdir()):
-            archive.write(path, f"sidecar/{path.name}")
-        cargo_notices(app, lines, licenses, triple, archive)
+    for component, commit in (
+        ("workspace", workspace),
+        ("desktop", lock["desktop"]["commit"]),
+        ("emulator", lock["emulator"]["commit"]),
+        ("blender", lock["blender"]["commit"]),
+    ):
+        if not re.fullmatch("[0-9a-f]{40}", commit):
+            raise ValueError(f"非法提交 {component}")
+    cargo_notices(app, lines, licenses, triple)
     for name in set(SUPPLEMENTS.values()):
         if not (licenses.parent / f"{name}.txt").read_bytes().strip():
             raise ValueError(f"补充许可为空 {name}")
     (dest / "THIRD-PARTY-NOTICES.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    (dest / "SOURCE.md").write_text(
-        f"# 对应源码\n\n请从本版本的同一下载页面获取 `{output.name}` 和对应的 SHA-256 校验文件。"
-        f"工作区提交为 {workspace}。压缩包中的 release.lock.json 与本产品一致。\n\n"
-        "解压 workspace.tar.gz、desktop.tar.gz 和 blender.tar.gz 可取得工作区、桌面代码及机模源文件。"
-        "cargo/ 包含按 Cargo.lock 校验的 crate 源码。按 pnpm-lock.yaml 恢复 Node 依赖。"
-        "按工作区 .github/workflows/release.yml 的步骤从对应 Git 提交构建，使用随附清单重放上游版本。\n\n"
-        f"[模拟器源码和构建方法]({sidecar.relative_to(dest).as_posix()}/SOURCE.md) · "
-        "[第三方声明](THIRD-PARTY-NOTICES.md)\n", encoding="utf-8")
+    (dest / "SOURCE.md").write_text(render_source_md(workspace, lock, sidecar_rel), encoding="utf-8")
