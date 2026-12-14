@@ -210,24 +210,27 @@ jobs:
         include:
           - name: linux-x64
             os: ubuntu-24.04
-            target: x86_64-unknown-linux-gnu
-            cross: false
+            targets: x86_64-unknown-linux-gnu
+            cross_targets: ''
+            explicit_target_flag: false
           - name: linux-arm64
             os: ubuntu-24.04-arm
-            target: aarch64-unknown-linux-gnu
-            cross: false
-          - name: macos-arm64
+            targets: aarch64-unknown-linux-gnu
+            cross_targets: ''
+            explicit_target_flag: false
+          # Why: GitHub macOS arm64 runner 容量紧张，合并 arm64 与 x64 到同一台 macos-15
+          # 可减少一半排队竞争，同时复用同机依赖、proc-macro 编译结果与 Cargo 缓存。
+          - name: macos (arm64 + x64)
+            artifact_name: macos
             os: macos-15
-            target: aarch64-apple-darwin
-            cross: false
-          - name: macos-x64
-            os: macos-15
-            target: x86_64-apple-darwin
-            cross: true
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+            cross_targets: x86_64-apple-darwin
+            explicit_target_flag: true
           - name: windows-x64
             os: windows-2022
-            target: x86_64-pc-windows-msvc
-            cross: false
+            targets: x86_64-pc-windows-msvc
+            cross_targets: ''
+            explicit_target_flag: false
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out workspace
@@ -265,11 +268,13 @@ jobs:
           node-version: 24
           cache: pnpm
           cache-dependency-path: desktop/pnpm-lock.yaml
-      - name: Configure macOS x86_64 cross-compilation and Rosetta 2
-        if: matrix.cross == true
+      - name: Configure macOS cross-compilation and Rosetta 2
+        if: matrix.cross_targets != ''
         shell: bash
         run: |
-          rustup target add "${{ matrix.target }}"
+          for target in ${{ matrix.cross_targets }}; do
+            rustup target add "$target"
+          done
           if ! /usr/bin/pgrep -q oahd && [ ! -f /Library/Apple/usr/share/rosetta/rosetta ]; then
             softwareupdate --install-rosetta --agree-to-license
           fi
@@ -277,7 +282,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop -> target
-          key: ${{ matrix.name }}-${{ matrix.target }}
+          key: ${{ matrix.artifact_name || matrix.name }}
           cache-on-failure: true
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -286,59 +291,66 @@ jobs:
         working-directory: desktop
         shell: bash
         run: pnpm install --frozen-lockfile
-      - name: Fetch upstream artifacts
+      - name: Fetch and verify upstream artifacts
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
-        run: pnpm upstreams:fetch
-      - name: Verify upstream artifacts
-        working-directory: desktop
-        env:
-          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-          BBK_TARGET_TRIPLE: ${{ matrix.target }}
-        shell: bash
-        run: pnpm upstreams:verify
+        run: |
+          for target in ${{ matrix.targets }}; do
+            echo "::group::Fetch & verify upstreams ($target)"
+            BBK_TARGET_TRIPLE="$target" pnpm upstreams:fetch
+            BBK_TARGET_TRIPLE="$target" pnpm upstreams:verify
+            echo "::endgroup::"
+          done
       - name: Run Rust protocol tests
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
         run: |
           set -o pipefail
-          TARGET_ARGS=()
-          if [ "${{ matrix.cross }}" = "true" ]; then
-            TARGET_ARGS=(--target "${{ matrix.target }}")
-          fi
-          cargo test --locked --release "${TARGET_ARGS[@]}" -p bbk-protocol 2>&1 | tee "$RUNNER_TEMP/cargo-protocol.log"
+          for target in ${{ matrix.targets }}; do
+            echo "::group::Rust protocol tests ($target)"
+            TARGET_ARGS=()
+            if [ "${{ matrix.explicit_target_flag }}" = "true" ]; then
+              TARGET_ARGS=(--target "$target")
+            fi
+            BBK_TARGET_TRIPLE="$target" cargo test --locked --release "${TARGET_ARGS[@]}" -p bbk-protocol 2>&1 | tee "$RUNNER_TEMP/cargo-protocol-$target.log"
+            echo "::endgroup::"
+          done
       - name: Test sidecar handshake
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
         run: |
           set -o pipefail
-          TARGET_ARGS=()
-          if [ "${{ matrix.cross }}" = "true" ]; then
-            TARGET_ARGS=(--target "${{ matrix.target }}")
-          fi
-          # Why: 使用与最终构建一致的 `--release --features custom-protocol`，避免在同 Job 内按 debug/release 双重编译全套 Tauri 依赖。
-          cargo test --locked --release "${TARGET_ARGS[@]}" --features custom-protocol --test sidecar_handshake 2>&1 | tee "$RUNNER_TEMP/cargo-sidecar.log"
+          for target in ${{ matrix.targets }}; do
+            echo "::group::Sidecar handshake ($target)"
+            TARGET_ARGS=()
+            if [ "${{ matrix.explicit_target_flag }}" = "true" ]; then
+              TARGET_ARGS=(--target "$target")
+            fi
+            # Why: 使用与最终构建一致的 `--release --features custom-protocol`，避免在同 Job 内按 debug/release 双重编译全套 Tauri 依赖。
+            BBK_TARGET_TRIPLE="$target" cargo test --locked --release "${TARGET_ARGS[@]}" --features custom-protocol --test sidecar_handshake 2>&1 | tee "$RUNNER_TEMP/cargo-sidecar-$target.log"
+            echo "::endgroup::"
+          done
       - name: Build desktop application
         working-directory: desktop
         env:
           BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
-          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
         run: |
-          TARGET_ARGS=()
-          if [ "${{ matrix.cross }}" = "true" ]; then
-            TARGET_ARGS=(--target "${{ matrix.target }}")
-          fi
-          cargo build --locked --release "${TARGET_ARGS[@]}" -p bbk-cappuccino-desktop --features custom-protocol
+          for target in ${{ matrix.targets }}; do
+            echo "::group::Build desktop ($target)"
+            TARGET_ARGS=()
+            if [ "${{ matrix.explicit_target_flag }}" = "true" ]; then
+              TARGET_ARGS=(--target "$target")
+            fi
+            BBK_TARGET_TRIPLE="$target" cargo build --locked --release "${TARGET_ARGS[@]}" -p bbk-cappuccino-desktop --features custom-protocol
+            echo "::endgroup::"
+          done
       - name: Run packaging tool tests
         shell: bash
         run: |
@@ -348,20 +360,25 @@ jobs:
         if: always()
         shell: bash
         run: |
-          python tools/ci_summary.py test-report \
-            --title "Test Report (${{ matrix.name }} · ${{ matrix.target }})" \
-            --log-suite "Rust Protocol (bbk-protocol)::cargo::$RUNNER_TEMP/cargo-protocol.log" \
-            --log-suite "Rust Sidecar Handshake::cargo::$RUNNER_TEMP/cargo-sidecar.log" \
-            --log-suite "Packaging & Release Tools::unittest::$RUNNER_TEMP/python-tools.log"
+          ARGS=(--title "Test Report (${{ matrix.name }})")
+          for target in ${{ matrix.targets }}; do
+            ARGS+=(--log-suite "Rust Protocol ($target)::cargo::$RUNNER_TEMP/cargo-protocol-$target.log")
+            ARGS+=(--log-suite "Sidecar Handshake ($target)::cargo::$RUNNER_TEMP/cargo-sidecar-$target.log")
+          done
+          ARGS+=(--log-suite "Packaging & Release Tools::unittest::$RUNNER_TEMP/python-tools.log")
+          python tools/ci_summary.py test-report "${ARGS[@]}"
       - name: Package application
-        env:
-          BBK_TARGET_TRIPLE: ${{ matrix.target }}
         shell: bash
-        run: python tools/package.py --target "${{ matrix.target }}"
+        run: |
+          for target in ${{ matrix.targets }}; do
+            echo "::group::Package ($target)"
+            BBK_TARGET_TRIPLE="$target" python tools/package.py --target "$target"
+            echo "::endgroup::"
+          done
       - name: Upload platform package
         uses: actions/upload-artifact@v7
         with:
-          name: release-${{ matrix.name }}
+          name: release-${{ matrix.artifact_name || matrix.name }}
           path: .build/release-stage
           include-hidden-files: true
           if-no-files-found: error
