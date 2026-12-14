@@ -18,8 +18,10 @@ OUTPUT = ROOT / ".build"
 
 
 def stage(dest, profile):
-    resolved = json.loads((VENDOR / "upstreams.resolved.json").read_bytes())
-    lock = json.loads((VENDOR / "release.lock.json").read_bytes())
+    info = json.loads(subprocess.check_output(["node", "tools/upstreams/src/cli.mjs", "info"], cwd=APP))
+    manifest_root = Path(info.get("manifestRoot", VENDOR))
+    resolved = json.loads((manifest_root / "upstreams.resolved.json").read_bytes())
+    lock = json.loads((manifest_root / "release.lock.json").read_bytes())
     triple = resolved["targetTriple"]
     for name in ("blender", "emulator"):
         source = resolved[name]
@@ -38,7 +40,7 @@ def stage(dest, profile):
     staged = dest / "vendor" / sidecar / bundle.name
     shutil.copytree(bundle, staged, symlinks=True)
     for name in ("upstreams.resolved.json", "release.lock.json"):
-        shutil.copy2(VENDOR / name, dest / "vendor")
+        shutil.copy2(manifest_root / name, dest / "vendor")
     for name in ("LICENSE", "ATTRIBUTION.md"):
         shutil.copy2(VENDOR / "blender/i518" / name, dest / ("Blender-" + name))
     shutil.copytree(VENDOR / "blender/i518/LICENSES", dest / "LICENSES")
