@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """测试打包命名、macOS .app 组装、CI 摘要生成与双语发行说明工具。"""
 
+import hashlib
 import json
 from pathlib import Path
 import plistlib
@@ -18,13 +19,18 @@ from ci_summary import (
 )
 from distribution import render_source_md
 from package import (
+    PACKAGE_SPECS,
     artifact_filename,
+    artifact_filenames,
     assemble_macos_app,
     locate_binary,
     resolve_version_label,
     run_hdiutil_create,
+    verify_stage,
 )
 from release_notes import (
+    _gh_compare_commits,
+    _gh_recent_commits,
     encode_lock_marker,
     extract_lock_from_body,
     render_release_notes,
@@ -67,8 +73,8 @@ class ReleaseToolsTests(unittest.TestCase):
         self.assertEqual(artifact_filename("aarch64-apple-darwin", "v0.2.0"), "BBK-Cappuccino-v0.2.0-macos-arm64.dmg")
         self.assertEqual(artifact_filename("x86_64-apple-darwin", "v0.2.0"), "BBK-Cappuccino-v0.2.0-macos-x64.dmg")
         self.assertEqual(artifact_filename("x86_64-pc-windows-msvc", "v0.2.0"), "BBK-Cappuccino-v0.2.0-windows-x64.zip")
-        self.assertEqual(artifact_filename("x86_64-unknown-linux-gnu", "v0.2.0"), "BBK-Cappuccino-v0.2.0-linux-x64.tar.gz")
-        self.assertEqual(artifact_filename("aarch64-unknown-linux-gnu", "v0.2.0"), "BBK-Cappuccino-v0.2.0-linux-arm64.tar.gz")
+        self.assertEqual(artifact_filename("x86_64-unknown-linux-gnu", "v0.2.0"), "BBK-Cappuccino-v0.2.0-linux-x64.AppImage")
+        self.assertEqual(artifact_filename("aarch64-unknown-linux-gnu", "v0.2.0"), "BBK-Cappuccino-v0.2.0-linux-arm64.AppImage")
 
     def test_locate_binary_prefers_cross_target_then_native(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -141,6 +147,37 @@ class ReleaseToolsTests(unittest.TestCase):
             self.assertIn("`@bbk-cappuccino/audio`", report)
             self.assertIn("audio.test.ts", report)
 
+    def test_verify_stage_requires_seven_matching_files_and_checksums(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            packages = root / "release-packages"
+            checksums = root / "release-checksums"
+            packages.mkdir()
+            checksums.mkdir()
+            tag = "v0.2.0"
+            names = [name for triple in PACKAGE_SPECS for name in artifact_filenames(triple, tag)]
+            self.assertEqual(len(set(names)), 7)
+            for name in names:
+                (packages / name).write_bytes(name.encode())
+                digest = hashlib.sha256(name.encode()).hexdigest()
+                (checksums / (name + ".sha256")).write_text(f"{digest}  {name}\n")
+            verify_stage(root, tag)
+            full = packages / "BBK-Cappuccino-v0.2.0-linux-arm64-full.AppImage"
+            full.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                verify_stage(root, tag)
+            full.rename(packages / "wrong.AppImage")
+            with self.assertRaisesRegex(ValueError, "制品不匹配"):
+                verify_stage(root, tag)
+
+    @patch("release_notes.subprocess.check_output")
+    def test_github_history_reads_english_commit_notes(self, get):
+        get.return_value = json.dumps([{"sha": "abcdef1", "message": "fix(ui): 修正图标\n\nRelease-note-en: Fix the icon\n"}])
+        recent = _gh_recent_commits("org/repo", "head")
+        self.assertEqual(recent, _gh_compare_commits("org/repo", "base", "head"))
+        self.assertEqual(recent[0]["english"], "Fix the icon")
+        self.assertEqual(recent[0]["subject"], "fix(ui): 修正图标")
+
     def test_bilingual_release_notes_and_lock_marker_roundtrip(self):
         marker = encode_lock_marker(SAMPLE_LOCK)
         self.assertEqual(extract_lock_from_body(f"hello\n{marker}\nworld"), SAMPLE_LOCK)
@@ -151,8 +188,10 @@ class ReleaseToolsTests(unittest.TestCase):
                 "prev": "9" * 40,
                 "cur": "2" * 40,
                 "commits": [
-                    {"sha": "abcdef1", "subject": "feat(desktop): ✨ 支持 macOS DMG 打包", "repo": "rainafter-labs/bbk-cappuccino-desktop"},
-                    {"sha": "1234567", "subject": "fix(gpu): 🐛 清理 macOS 编译警告", "repo": "rainafter-labs/bbk-cappuccino-desktop"},
+                    {"sha": "abcdef1", "subject": "feat(desktop): ✨ 新增 Liquid Glass 上游检查与安全更新命令"},
+                    {"sha": "1234567", "subject": "fix(gpu): 🐛 清理 macOS 编译警告", "english": "Fix macOS build warnings"},
+                    {"sha": "ab12345", "subject": "docs: Update the Linux guide"},
+                    {"sha": "1000000", "subject": "fix: 未知标题", "english": "未翻译"},
                 ],
             }
         }
@@ -164,7 +203,24 @@ class ReleaseToolsTests(unittest.TestCase):
         )
         self.assertIn("## 简体中文", notes)
         self.assertIn("## English", notes)
+        zh, en = notes.split("## English")
+        self.assertIn("✨ 新增 Liquid Glass", zh)
+        self.assertIn("Add commands to check for upstream Liquid Glass", en)
+        self.assertIn("Fix macOS build warnings", en)
+        self.assertIn("Update the Linux guide", en)
+        self.assertNotRegex(en, r"[\u3400-\u9fff]")
+        for item in changes["Desktop"]["commits"]:
+            self.assertEqual(notes.count("/commit/" + item["sha"] + ")"), 2)
         self.assertIn("BBK-Cappuccino-v0.2.0-macos-arm64.dmg", notes)
+        for cpu, arch in (("x86_64", "x64"), ("aarch64", "arm64")):
+            base = f"BBK-Cappuccino-v0.2.0-linux-{arch}"
+            standard, full = artifact_filenames(f"{cpu}-unknown-linux-gnu", "v0.2.0")
+            self.assertEqual((standard, full), (base + ".AppImage", base + "-full.AppImage"))
+            self.assertIn(f"普通版** | `{standard}`", zh)
+            self.assertIn(f"完整版** | `{full}`", zh)
+            self.assertIn(f"Standard** | `{standard}`", en)
+            self.assertIn(f"Full** | `{full}`", en)
+            self.assertNotIn(f"linux-{arch}.tar.gz", notes)
         self.assertIn("xattr -cr", notes)
         self.assertEqual(extract_lock_from_body(notes), SAMPLE_LOCK)
 

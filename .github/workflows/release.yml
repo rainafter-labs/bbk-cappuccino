@@ -286,7 +286,11 @@ jobs:
           cache-on-failure: true
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev zstd \
+            desktop-file-utils libglib2.0-bin gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+            gstreamer1.0-pulseaudio
       - name: Install desktop dependencies
         working-directory: desktop
         shell: bash
@@ -375,6 +379,39 @@ jobs:
             BBK_TARGET_TRIPLE="$target" python tools/package.py --target "$target"
             echo "::endgroup::"
           done
+      - name: Verify Standard and Full AppImages and packaged Sidecars
+        if: runner.os == 'Linux'
+        env:
+          BBK_RELEASE_LOCK: ${{ github.workspace }}/.build/release.lock.json
+          BBK_TARGET_TRIPLE: ${{ matrix.targets }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          standard=("$GITHUB_WORKSPACE"/.build/release-stage/release-packages/BBK-Cappuccino-*-${{ matrix.name }}.AppImage)
+          test "${#standard[@]}" -eq 1
+          base="${standard[0]%.AppImage}"
+          for suffix in '' '-full'; do
+            mkdir -p "$RUNNER_TEMP/appimage$suffix"
+            cd "$RUNNER_TEMP/appimage$suffix"
+            "$base$suffix.AppImage" --appimage-extract > appimage-files.log
+            cd squashfs-root
+            desktop-file-validate ./*.desktop
+            test -x AppRun
+            test -s .DirIcon
+            if [[ "$suffix" == '-full' ]]; then
+              test -x usr/lib/webkit/WebKitWebProcess
+              cmp .DirIcon "$RUNNER_TEMP/appimage/squashfs-root/.DirIcon"
+              diff -qr usr/bin/vendor "$RUNNER_TEMP/appimage/squashfs-root/usr/bin/vendor"
+            else
+              test ! -e usr/lib
+              cmp usr/bin/bbk-cappuccino-desktop "$GITHUB_WORKSPACE/desktop/target/release/bbk-cappuccino-desktop"
+            fi
+            diff -u <(jq -S . "$GITHUB_WORKSPACE/.build/release.lock.json") <(jq -S . usr/bin/vendor/release.lock.json)
+            export BBK_PACKAGED_ROOT="$PWD/usr/bin"
+            cd "$GITHUB_WORKSPACE/desktop"
+            cargo test --locked --release --features custom-protocol --test sidecar_handshake \
+              real_sidecar_handshake_ping_not_booted_and_shutdown -- --exact
+          done
       - name: Upload platform package
         uses: actions/upload-artifact@v7
         with:
@@ -410,9 +447,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test "$(find staged/release-packages -maxdepth 1 -type f | wc -l)" -eq 5
-          test "$(find staged/release-checksums -maxdepth 1 -name '*.sha256' | wc -l)" -eq 5
-          (cd staged/release-packages && sha256sum --check ../release-checksums/*.sha256)
+          python3 tools/package.py --verify-stage staged --version-label "$GITHUB_REF_NAME"
           test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true
           python3 tools/release_notes.py generate release.lock.json \
             --checksums-dir staged/release-checksums \

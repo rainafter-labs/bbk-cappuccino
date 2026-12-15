@@ -47,7 +47,7 @@ flowchart LR
     EMU -.->|"upstream-release dispatch"| ROOT
     BLD -.->|"upstream-release dispatch"| ROOT
     ROOT -->|"just sync / assets / check<br/>links upstreams.local.toml"| DSK
-    ROOT -->|"locks desktop commit & upstream SHA256<br/>packages 5 portable archives"| DSK
+    ROOT -->|"locks desktop commit & upstream SHA256<br/>builds 7 packages for 5 targets"| DSK
 ```
 
 ### Repository Roles & Integration Boundaries
@@ -69,7 +69,11 @@ flowchart LR
 
 ### Option A: End Users (Prebuilt Portable Bundles)
 
-Download the package for your platform from [GitHub Releases](https://github.com/rainafter-labs/bbk-cappuccino/releases) (installable `.dmg` for macOS Apple Silicon / Intel, `.zip` for Windows, and `.tar.gz` for Linux x64 / ARM64; SHA-256 digests are shown natively by GitHub and in the release notes). On macOS, open the `.dmg` and drag `BBK Cappuccino.app` into `Applications`; on Windows/Linux, extract the full archive keeping `vendor/` and `LICENSES/` intact, then import your own legally dumped firmware in Settings or try `Mock` mode.
+Download your build from [GitHub Releases](https://github.com/rainafter-labs/bbk-cappuccino/releases) and check the SHA-256 digest in the asset list or release notes. Import your own legally dumped firmware in Settings or try `Mock` mode.
+
+- **Linux x64 / ARM64** — The standard build (`linux-<arch>.AppImage`) uses your system’s WebKitGTK 4.1, GTK 3 and GStreamer. Choose Full (`linux-<arch>-full.AppImage`) to get these dependencies bundled. Both include the emulator and 3D model. Save the `.AppImage` in a permanent location, run `chmod +x filename.AppImage`, then double-click it. The first launch registers the app and icon in your user menu. Launch again after moving the file to update the path. Without FUSE, run `./filename.AppImage --appimage-extract-and-run`.
+- **macOS Apple Silicon / Intel** — Open the `.dmg` and drag `BBK Cappuccino.app` into `Applications`.
+- **Windows x64** — Extract the entire `.zip` file, keeping `vendor/` and `LICENSES/` intact.
 
 ### Option B: Desktop UI, Shaders, or Audio Only
 
@@ -109,7 +113,7 @@ The first `just bootstrap` syncs the frozen Python environment and desktop depen
 Automation in this repository follows two pipelines (see [Builds & Releases](docs/releases.md)):
 
 - **Latest-Source Integration** ([.github/workflows/integration.yml](.github/workflows/integration.yml)): Runs on `main` pushes, PRs, manual dispatch, and weekly schedule; checks out all component repos, exports Blender assets, and runs protocol, frontend, and Rust tests.
-- **Product Integration & 5-Platform Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): Runs daily at 04:17 UTC, on `upstream-release` dispatches from Emulator/Blender, or on `v*` product tags. A single `frontend` job builds and validates the frontend, contract tests, and license gates once; then all five targets (`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`, with `macos-x64` cross-compiled on Apple Silicon and handshake-tested via Rosetta 2) consume the same `release.lock.json`, package platform deliverables via [tools/package.py](tools/package.py), verify SHA-256 checksums, and publish only the 5 platform packages with bilingual release notes.
+- **Product Integration & 5-Platform Release** ([.github/workflows/release.yml](.github/workflows/release.yml)): Runs daily at 04:17 UTC, on `upstream-release` dispatches from Emulator/Blender, or on `v*` product tags. A single `frontend` job builds and validates the frontend, contract tests, and license gates once; then all five targets (`linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64`, `windows-x64`, with `macos-x64` cross-compiled on Apple Silicon and handshake-tested via Rosetta 2) consume the same `release.lock.json`, package platform deliverables via [tools/package.py](tools/package.py), verify SHA-256 checksums, and publish seven packages for five targets with bilingual release notes.
 
 Reproduce a release package locally:
 

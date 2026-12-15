@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""按白名单组装各平台发行包（macOS 生成可安装 .dmg，Windows 为 .zip，Linux 为 .tar.gz）。"""
+"""按白名单组装各平台发行包（macOS 为 .dmg，Windows 为 .zip，Linux 为 .AppImage）。"""
 
 import argparse
 import hashlib
@@ -14,7 +14,8 @@ import sys
 import tempfile
 import time
 
-from distribution import check_sidecar, prepare_distribution
+from distribution import check_sidecar, prepare_distribution, verify_checksum
+from appimage import package_appimage
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "desktop"
@@ -29,8 +30,8 @@ PACKAGE_SPECS = {
     "aarch64-apple-darwin": ("macos-arm64", "dmg"),
     "x86_64-apple-darwin": ("macos-x64", "dmg"),
     "x86_64-pc-windows-msvc": ("windows-x64", "zip"),
-    "x86_64-unknown-linux-gnu": ("linux-x64", "tar.gz"),
-    "aarch64-unknown-linux-gnu": ("linux-arm64", "tar.gz"),
+    "x86_64-unknown-linux-gnu": ("linux-x64", "AppImage"),
+    "aarch64-unknown-linux-gnu": ("linux-arm64", "AppImage"),
 }
 
 
@@ -48,6 +49,31 @@ def artifact_filename(triple, version_label):
         raise ValueError(f"不支持的目标三元组：{triple}")
     short_platform, ext = PACKAGE_SPECS[triple]
     return f"BBK-Cappuccino-{version_label}-{short_platform}.{ext}"
+
+
+def artifact_filenames(triple, version_label):
+    name = artifact_filename(triple, version_label)
+    if triple.endswith("linux-gnu"):
+        return (name, name.removesuffix(".AppImage") + "-full.AppImage")
+    return (name,)
+
+
+def verify_stage(stage, version_label):
+    """逐个核对平台、版本、变体和摘要，防止重复或错名的制品占用名额。"""
+    expected = {name for triple in PACKAGE_SPECS for name in artifact_filenames(triple, version_label)}
+    packages = stage / "release-packages"
+    checksums = stage / "release-checksums"
+    for directory, names in [(packages, expected), (checksums, {name + ".sha256" for name in expected})]:
+        actual = {file.name for file in directory.iterdir()}
+        if actual != names:
+            raise ValueError(f"{directory.name} 制品不匹配：缺少 {sorted(names-actual)}，多余 {sorted(actual-names)}")
+    for name in sorted(expected):
+        checksum = (checksums / f"{name}.sha256").read_text(encoding="ascii")
+        match = re.fullmatch(r"([0-9a-f]{64})  " + re.escape(name) + r"\n?", checksum)
+        if not match:
+            raise ValueError(f"摘要文件内容与制品名不符：{name}")
+        verify_checksum(packages / name, match[1])
+        print(f"Verified: {name}")
 
 
 def locate_binary(app_dir, profile, triple):
@@ -193,15 +219,13 @@ def package_macos_dmg(tmp_dir, resources_dir, binary_path, tauri_conf, version_l
     return dmg_path
 
 
-def package_portable_archive(tmp_dir, resources_dir, binary_path, triple, out_name):
+def package_windows_zip(tmp_dir, resources_dir, binary_path, out_name):
     pkg_dir = tmp_dir / "BBK-Cappuccino"
     shutil.copytree(resources_dir, pkg_dir, symlinks=True)
     shutil.copy2(binary_path, pkg_dir / binary_path.name)
-    is_zip = triple.endswith("windows-msvc")
-    stem = out_name[:-4] if is_zip else out_name[:-7]
     archive = Path(shutil.make_archive(
-        str(tmp_dir / stem),
-        "zip" if is_zip else "gztar",
+        str(tmp_dir / Path(out_name).stem),
+        "zip",
         tmp_dir,
         pkg_dir.name,
     ))
@@ -215,7 +239,13 @@ def main(argv=None):
                         help="目标 Rust 三元组（留空则自动探测当前平台）")
     parser.add_argument("--profile", default="release", choices=("release", "debug"),
                         help="Cargo 构建配置（默认 release）")
+    parser.add_argument("--verify-stage", type=Path, help="校验发版目录中的完整制品集合")
+    parser.add_argument("--version-label", help="待校验的产品版本标签")
     args = parser.parse_args(argv)
+    if args.verify_stage:
+        if not args.version_label:
+            parser.error("--verify-stage 需要 --version-label")
+        return verify_stage(args.verify_stage, args.version_label)
 
     PACKAGES_DIR.mkdir(parents=True, exist_ok=True)
     CHECKSUMS_DIR.mkdir(parents=True, exist_ok=True)
@@ -227,20 +257,27 @@ def main(argv=None):
         resources_dir.mkdir()
         triple, lock, binary_path = stage_resources(resources_dir, args.profile, args.target)
         version_label = resolve_version_label(lock, tauri_conf)
-        out_name = artifact_filename(triple, version_label)
+        names = artifact_filenames(triple, version_label)
 
         if triple.endswith("apple-darwin"):
-            artifact = package_macos_dmg(tmp_dir, resources_dir, binary_path, tauri_conf, version_label, out_name)
+            artifacts = [package_macos_dmg(tmp_dir, resources_dir, binary_path, tauri_conf, version_label, names[0])]
+        elif triple.endswith("linux-gnu"):
+            # Why: 两个版本共用同一次清单校验和资源暂存，全部成功后才交付。
+            artifacts = [
+                package_appimage(tmp_dir, resources_dir, binary_path, triple, TAURI_DIR, tauri_conf, name)
+                for name in names
+            ]
         else:
-            artifact = package_portable_archive(tmp_dir, resources_dir, binary_path, triple, out_name)
+            artifacts = [package_windows_zip(tmp_dir, resources_dir, binary_path, names[0])]
 
-        with artifact.open("rb") as stream:
-            digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        final_pkg = PACKAGES_DIR / artifact.name
-        artifact.replace(final_pkg)
-        checksum_file = CHECKSUMS_DIR / f"{artifact.name}.sha256"
-        checksum_file.write_text(f"{digest}  {artifact.name}\n", encoding="ascii", newline="\n")
-        print(f"Packaged: {final_pkg} (sha256:{digest})")
+        for artifact in artifacts:
+            with artifact.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            final_pkg = PACKAGES_DIR / artifact.name
+            artifact.replace(final_pkg)
+            checksum_file = CHECKSUMS_DIR / f"{artifact.name}.sha256"
+            checksum_file.write_text(f"{digest}  {artifact.name}\n", encoding="ascii", newline="\n")
+            print(f"Packaged: {final_pkg} (sha256:{digest})")
 
 
 if __name__ == "__main__":

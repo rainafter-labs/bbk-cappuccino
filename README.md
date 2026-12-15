@@ -47,7 +47,7 @@ flowchart LR
     EMU -.->|"upstream-release dispatch"| ROOT
     BLD -.->|"upstream-release dispatch"| ROOT
     ROOT -->|"just sync / assets / check<br/>生成 upstreams.local.toml"| DSK
-    ROOT -->|"锁定桌面提交与上游 SHA256<br/>构建五平台便携包"| DSK
+    ROOT -->|"锁定桌面提交与上游 SHA256<br/>为五个平台构建七个安装包"| DSK
 ```
 
 ### 各仓库职责与配合入口
@@ -69,7 +69,11 @@ flowchart LR
 
 ### 方式 A：直接使用桌面产品（无需配置开发环境）
 
-前往本仓库的 [GitHub Releases](https://github.com/rainafter-labs/bbk-cappuccino/releases) 下载对应平台的发行包（macOS Apple Silicon / Intel 为可安装 `.dmg`，Windows 为 `.zip`，Linux x64 / ARM64 为 `.tar.gz`；各包 SHA-256 摘要可在 GitHub 资产列表与发行说明折叠区核对）。macOS 打开 `.dmg` 将 `BBK Cappuccino.app` 拖入 `Applications` 即可；Windows / Linux 完整解压并保留随附的 `vendor/` 与 `LICENSES/` 目录即可运行，按设置页向导导入自备合法固件或先以 `Mock` 模式体验。
+前往本仓库的 [GitHub Releases](https://github.com/rainafter-labs/bbk-cappuccino/releases) 下载对应平台的发行包，并核对资产列表或发行说明中的 SHA-256。启动后可在设置页导入自备合法固件，或先以 `Mock` 模式体验。
+
+- **Linux x64 / ARM64**：普通版（`linux-<架构>.AppImage`）使用系统的 [WebKitGTK 4.1、GTK 3 和 GStreamer](docs/releases.md#linux-appimage)。需要内置依赖时，下载完整版（`linux-<架构>-full.AppImage`）。两版均含模拟器和 3D 模型。将 `.AppImage` 放到长期存放的位置，执行 `chmod +x 文件名.AppImage` 后双击运行。首次启动会在当前用户的应用菜单登记程序和图标。移动文件后再运行一次即可更新路径。缺少 FUSE 时可运行 `./文件名.AppImage --appimage-extract-and-run`。
+- **macOS Apple Silicon / Intel**：打开 `.dmg`，将 `BBK Cappuccino.app` 拖入 `Applications`。
+- **Windows x64**：完整解压 `.zip`，保留同级 `vendor/` 和 `LICENSES/` 目录。
 
 ### 方式 B：仅修改桌面界面、材质或音频
 
@@ -109,7 +113,7 @@ just dev
 本仓库的自动化工作流包含两条路径（详见证件见[构建与发行](docs/releases.md)）：
 
 - **Source Integration**（[.github/workflows/integration.yml](.github/workflows/integration.yml)）：在 `main` 推送、PR、手动触发与每周定时运行，拉取三子仓库最新代码执行 Blender 导出、协议、前端与 Rust 联合测试。
-- **Product Build and Release**（[.github/workflows/release.yml](.github/workflows/release.yml)）：在每日 UTC 04:17、收到上游 `upstream-release` dispatch 通知或推送产品 `v*` 标签时运行；先在 `frontend` 任务统一完成前端构建、类型检查、契约测试与许可证门禁，随后五个平台（`linux-x64`、`linux-arm64`、`macos-arm64`、`macos-x64`、`windows-x64`，其中 `macos-x64` 在 Apple Silicon runner 交叉编译并通过 Rosetta 2 验证握手）消费同一份 `release.lock.json`，复验下载摘要与真实 Sidecar 握手后由 [tools/package.py](tools/package.py) 打包，最终校验 SHA-256 并生成中英双语发行说明（仅上传 5 个平台包）。
+- **Product Build and Release**（[.github/workflows/release.yml](.github/workflows/release.yml)）：在每日 UTC 04:17、收到上游 `upstream-release` dispatch 通知或推送产品 `v*` 标签时运行；先在 `frontend` 任务统一完成前端构建、类型检查、契约测试与许可证门禁，随后五个平台（`linux-x64`、`linux-arm64`、`macos-arm64`、`macos-x64`、`windows-x64`，其中 `macos-x64` 在 Apple Silicon runner 交叉编译并通过 Rosetta 2 验证握手）消费同一份 `release.lock.json`，复验下载摘要与真实 Sidecar 握手后由 [tools/package.py](tools/package.py) 打包，最终校验 SHA-256 并生成中英双语发行说明（五个目标平台共发布 7 个安装包）。
 
 本地复现指定发行组合或最新锁定版：
 

@@ -54,44 +54,39 @@ def parse_checksum_files(checksum_dir):
     return entries
 
 
-def _gh_compare_commits(repo, base_sha, head_sha):
-    if not base_sha or not head_sha or base_sha == head_sha:
-        return []
+def _gh_commits(repo, endpoint, selector):
+    """保留完整提交消息，读取可选的英文发行说明。"""
     try:
         out = subprocess.check_output(
-            ["gh", "api", f"repos/{repo}/compare/{base_sha}...{head_sha}",
-             "--jq", r'.commits[] | "\(.sha[0:7])\t\(.commit.message | split("\n")[0])"'],
+            ["gh", "api", f"repos/{repo}/{endpoint}", "--jq",
+             f"{selector} | map({{sha: .sha[0:7], message: .commit.message}})"],
             text=True,
             stderr=subprocess.DEVNULL,
         )
-    except (subprocess.SubprocessError, FileNotFoundError):
+        rows = json.loads(out)
+    except (subprocess.SubprocessError, FileNotFoundError, json.JSONDecodeError):
         return []
     commits = []
-    for line in out.splitlines():
-        if "\t" in line:
-            sha, subject = line.split("\t", 1)
-            commits.append({"sha": sha.strip(), "subject": subject.strip(), "repo": repo})
+    for row in rows:
+        subject, _, body = row["message"].partition("\n")
+        english = re.search(r"^Release-note-en:[ \t]*(.+)$", body, re.I | re.M)
+        commits.append({
+            "sha": row["sha"], "subject": subject.strip(), "repo": repo,
+            "english": english[1].strip() if english else "",
+        })
     return commits
+
+
+def _gh_compare_commits(repo, base_sha, head_sha):
+    if not base_sha or not head_sha or base_sha == head_sha:
+        return []
+    return _gh_commits(repo, f"compare/{base_sha}...{head_sha}", ".commits")
 
 
 def _gh_recent_commits(repo, head_sha, limit=15):
     if not head_sha:
         return []
-    try:
-        out = subprocess.check_output(
-            ["gh", "api", f"repos/{repo}/commits?sha={head_sha}&per_page={limit}",
-             "--jq", r'.[] | "\(.sha[0:7])\t\(.commit.message | split("\n")[0])"'],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
-    except (subprocess.SubprocessError, FileNotFoundError):
-        return []
-    commits = []
-    for line in out.splitlines():
-        if "\t" in line:
-            sha, subject = line.split("\t", 1)
-            commits.append({"sha": sha.strip(), "subject": subject.strip(), "repo": repo})
-    return commits
+    return _gh_commits(repo, f"commits?sha={head_sha}&per_page={limit}", ".")
 
 
 def fetch_cross_repo_changes(lock, previous_lock=None, workspace_repo="rainafter-labs/bbk-cappuccino"):
@@ -136,9 +131,23 @@ def _classify_commit(subject):
     return kind, match.group(2).strip()
 
 
+ENGLISH_TITLES = Path(__file__).resolve().parents[1] / "docs/changelogs/english.json"
+HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
+
+
+def _english_description(item, desc, titles):
+    # 提交前缀、范围和表情可能随提交整理变化，译文只匹配正文。
+    title = re.sub(r"^[^\w]+\s+", "", desc)
+    for candidate in (item.get("english"), titles.get(title), desc):
+        if candidate and re.search("[a-zA-Z]", candidate) and not HAN.search(candidate):
+            return candidate
+    return None
+
+
 def _format_changes_block(changes, lang):
     if not changes:
         return ["_暂无跨仓库增量提交记录。_" if lang == "zh" else "_No cross-repository commit diff available._"]
+    titles = json.loads(ENGLISH_TITLES.read_text(encoding="utf-8")) if lang == "en" else {}
     lines = []
     for label, info in changes.items():
         repo = info["repo"]
@@ -150,6 +159,10 @@ def _format_changes_block(changes, lang):
         buckets = {}
         for item in info["commits"]:
             kind, desc = _classify_commit(item["subject"])
+            if lang == "en":
+                desc = _english_description(item, desc, titles)
+                if not desc:
+                    print(f"缺少英文发行说明：{repo}@{item['sha']} {item['subject']}", file=sys.stderr)
             buckets.setdefault(kind, []).append((item["sha"], desc))
         for kind in ("feat", "fix", "perf", "refactor", "docs", "test", "chore", "other"):
             entries = buckets.get(kind)
@@ -157,8 +170,15 @@ def _format_changes_block(changes, lang):
                 continue
             zh_lbl, en_lbl = TYPE_LABELS[kind]
             lbl = zh_lbl if lang == "zh" else en_lbl
+            untranslated = []
             for sha, desc in entries:
-                lines.append(f"- **[{lbl}]** {desc} ([`{sha}`](https://github.com/{repo}/commit/{sha}))")
+                link = f"[`{sha}`](https://github.com/{repo}/commit/{sha})"
+                if desc:
+                    lines.append(f"- **[{lbl}]** {desc} ({link})")
+                else:
+                    untranslated.append(link)
+            if untranslated:
+                lines.append(f"- **[{lbl}]** {', '.join(untranslated)}")
         lines.append("")
     return lines
 
@@ -191,7 +211,7 @@ def render_release_notes(
     lines += [
         "## 简体中文",
         "",
-        f"**BBK Cappuccino {product}** 整合了桌面应用壳、MT6235B 模拟器 Sidecar 与 1:1 Blender i518 3D 资产，提供五平台开箱即用发行包。",
+        f"**BBK Cappuccino {product}** 整合了桌面应用壳、MT6235B 模拟器 Sidecar 与 1:1 Blender i518 3D 资产，提供面向五个目标平台的七个安装包。",
         "",
         "### 组件版本清单",
         "",
@@ -207,13 +227,17 @@ def render_release_notes(
         *_format_changes_block(changes or {}, "zh"),
         "### 下载与安装指南",
         "",
-        "| 平台 | 推荐安装包 | 使用方式 |",
+        "| 平台 | 安装包 | 使用方式 |",
         "| --- | --- | --- |",
         f"| **macOS (Apple Silicon / M 系列)** | `BBK-Cappuccino-{product}-macos-arm64.dmg` | 双击打开 `.dmg`，将 `BBK Cappuccino.app` 拖入 `Applications` |",
         f"| **macOS (Intel x64)** | `BBK-Cappuccino-{product}-macos-x64.dmg` | 双击打开 `.dmg`，将 `BBK Cappuccino.app` 拖入 `Applications` |",
         f"| **Windows (x64)** | `BBK-Cappuccino-{product}-windows-x64.zip` | 完整解压后运行 `bbk-cappuccino-desktop.exe`（保留同级 `vendor/` 目录） |",
-        f"| **Linux (x64)** | `BBK-Cappuccino-{product}-linux-x64.tar.gz` | 完整解压后运行 `./bbk-cappuccino-desktop`（保留同级 `vendor/` 目录） |",
-        f"| **Linux (ARM64)** | `BBK-Cappuccino-{product}-linux-arm64.tar.gz` | 完整解压后运行 `./bbk-cappuccino-desktop`（保留同级 `vendor/` 目录） |",
+        f"| **Linux (x64) 普通版** | `BBK-Cappuccino-{product}-linux-x64.AppImage` | 使用系统的 WebKitGTK 4.1、GTK 3 与 GStreamer |",
+        f"| **Linux (x64) 完整版** | `BBK-Cappuccino-{product}-linux-x64-full.AppImage` | 内置 WebKitGTK、GTK 与音频插件 |",
+        f"| **Linux (ARM64) 普通版** | `BBK-Cappuccino-{product}-linux-arm64.AppImage` | 使用系统的 WebKitGTK 4.1、GTK 3 与 GStreamer |",
+        f"| **Linux (ARM64) 完整版** | `BBK-Cappuccino-{product}-linux-arm64-full.AppImage` | 内置 WebKitGTK、GTK 与音频插件 |",
+        "",
+        "**Linux** 任选对应架构的一种版本。执行 `chmod +x 文件名.AppImage` 后双击运行，首次启动会登记应用图标。两版均含模拟器和 3D 模型。",
         "",
         "> **macOS 首次运行提示**：当前开源构建未经过 Apple 商业公证，如系统提示“已损坏”或“无法验证开发者”，请在终端执行一次 `xattr -cr \"/Applications/BBK Cappuccino.app\"` 后打开。",
         ">",
@@ -227,7 +251,7 @@ def render_release_notes(
     lines += [
         "## English",
         "",
-        f"**BBK Cappuccino {product}** bundles the Tauri v2 3D desktop shell, the MT6235B emulator sidecar, and 1:1 Blender i518 3D assets into ready-to-run packages across 5 platforms.",
+        f"**BBK Cappuccino {product}** bundles the Tauri v2 3D desktop shell, the MT6235B emulator sidecar, and 1:1 Blender i518 3D assets in seven packages for five targets.",
         "",
         "### Component Versions",
         "",
@@ -248,8 +272,12 @@ def render_release_notes(
         f"| **macOS (Apple Silicon)** | `BBK-Cappuccino-{product}-macos-arm64.dmg` | Open the `.dmg` and drag `BBK Cappuccino.app` into `Applications` |",
         f"| **macOS (Intel x64)** | `BBK-Cappuccino-{product}-macos-x64.dmg` | Open the `.dmg` and drag `BBK Cappuccino.app` into `Applications` |",
         f"| **Windows (x64)** | `BBK-Cappuccino-{product}-windows-x64.zip` | Extract the full archive and run `bbk-cappuccino-desktop.exe` (keep `vendor/`) |",
-        f"| **Linux (x64)** | `BBK-Cappuccino-{product}-linux-x64.tar.gz` | Extract the full archive and run `./bbk-cappuccino-desktop` (keep `vendor/`) |",
-        f"| **Linux (ARM64)** | `BBK-Cappuccino-{product}-linux-arm64.tar.gz` | Extract the full archive and run `./bbk-cappuccino-desktop` (keep `vendor/`) |",
+        f"| **Linux (x64) Standard** | `BBK-Cappuccino-{product}-linux-x64.AppImage` | Uses system WebKitGTK 4.1, GTK 3 and GStreamer. |",
+        f"| **Linux (x64) Full** | `BBK-Cappuccino-{product}-linux-x64-full.AppImage` | Includes WebKitGTK, GTK and audio plugins. |",
+        f"| **Linux (ARM64) Standard** | `BBK-Cappuccino-{product}-linux-arm64.AppImage` | Uses system WebKitGTK 4.1, GTK 3 and GStreamer. |",
+        f"| **Linux (ARM64) Full** | `BBK-Cappuccino-{product}-linux-arm64-full.AppImage` | Includes WebKitGTK, GTK and audio plugins. |",
+        "",
+        "**Linux** Choose one build for your CPU. Run `chmod +x filename.AppImage` and double-click the file. Both builds include the emulator and 3D model and register the app icon on first launch.",
         "",
         "> **macOS Gatekeeper Note**: Community builds are ad-hoc signed and not Apple-notarized. If macOS warns that the app is damaged or from an unidentified developer, run `xattr -cr \"/Applications/BBK Cappuccino.app\"` once in Terminal.",
         ">",
@@ -358,7 +386,7 @@ def main(argv=None):
     if args.cmd == "draft-body":
         lock = json.loads(Path(args.lock_file).read_text(encoding="utf-8"))
         text = (
-            f"Draft release for `{lock.get('product', 'dev')}` (building 5 platform packages...).\n\n"
+            f"Draft release for `{lock.get('product', 'dev')}` (building 7 packages for 5 targets...).\n\n"
             f"{encode_lock_marker(lock)}\n"
         )
         if args.output:
