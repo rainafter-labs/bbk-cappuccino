@@ -14,6 +14,36 @@
 
 > **定位与合规边界**：本项目定位于**计算机底层系统学习实验平台**与**停产功能机数字保存**。四个仓库均**不包含、不提供、也不分发任何原厂固件二进制（`ROM`、`SECONDARY_ROM`、`DEMAND_PAGING_ROM0`）、`.sym` 符号表或受版权保护的商业资源**。运行真实系统需由用户自行提供从合法持有的实体设备提取的固件；无固件时可在桌面端切换至 `Mock` 传输模式预览 3D 机身、按键联动与本地音频。
 
+## 效果展示
+
+以下截图分别引用自三个上游组件仓库，展示桌面端成品交互、模拟器原生 `240×320` 固件画面与 Blender 1:1 实测机模细节：
+
+### 桌面应用实机效果（[bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop)）
+
+| 主界面 | 白色机身反光 | 屏幕内腔特写 |
+| :---: | :---: | :---: |
+| ![主界面](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-main-use.png) | ![白色机身反光](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-white-reflection.png) | ![屏幕内腔特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-white-screen-bezel.png) |
+| **键盘背光特写** | **背面镜头特写** | **显示设置** |
+| ![键盘背光特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-black-keypad-backlight.png) | ![背面镜头特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-back-camera.png) | ![显示设置](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-settings-display.png) |
+
+### 模拟器原生固件画面（[bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator)）
+
+| 待机主界面 | 十二宫格主菜单 | 音乐播放器（陈致逸 - 山雀儿） | UC 浏览器（手机搜狐网） |
+| :---: | :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-idle.png" width="180" alt="待机主界面" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-main-menu.png" width="180" alt="十二宫格主菜单" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-music-player.png" width="180" alt="音乐播放器（陈致逸 - 山雀儿）" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-uc-sohu.png" width="180" alt="UC 浏览器（手机搜狐网）" /> |
+| **游戏：幽浮入侵** | **游戏：魔法对对碰** | **英语学堂主菜单** | **新英汉词典查词（apple）** |
+| <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-game-ufo.png" width="180" alt="游戏：幽浮入侵" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-game-match3.png" width="180" alt="游戏：魔法对对碰" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-english-hall.png" width="180" alt="英语学堂主菜单" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-english-dict.png" width="180" alt="新英汉词典查词（apple）" /> |
+
+> 更多原生 LCD 截图（系统设置、合成相机预览、语音背单词、英语考试等）与架构图见 [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator#运行效果展示)。
+
+### 1:1 3D 机身模型与细节（[bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender)）
+
+| 白色与黑色机型（正面） | 白色与黑色机型（背面） | 黑色键盘特写 | 白色底部接口 |
+| :---: | :---: | :---: | :---: |
+| ![白色与黑色机型正面](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/hero_dual_front.png) | ![白色与黑色机型背面](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/hero_dual_back.png) | ![黑色键盘特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/black_keypad_macro.png) | ![白色底部接口](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/white_bottom.png) |
+
+> 更多单色视图与微距渲染见 [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender#效果预览)。
+
 ## 整体能力概览
 
 | 维度 | 核心能力 | 负责组件 |

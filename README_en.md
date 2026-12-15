@@ -14,6 +14,36 @@ This repository (`bbk-cappuccino`) contains **no** emulator engine, 3D model sou
 
 > **Scope & Legal Boundary**: This project is dedicated to **computer systems education** and **digital preservation of a discontinued feature phone**. None of the four repositories **contain, provide, or distribute any retail firmware binaries (`ROM`, `SECONDARY_ROM`, `DEMAND_PAGING_ROM0`), `.sym` symbol tables, or copyrighted commercial assets**. Running real firmware requires supplying files legally extracted from hardware you own; without firmware, you can switch the desktop app to `Mock` transport mode to inspect the 3D hardware, key animations, and local audio preview.
 
+## Screenshots
+
+The previews below are linked directly from the three upstream component repositories, highlighting the desktop shell experience, native `240×320` emulator frames, and 1:1 measured Blender hardware renders:
+
+### Desktop Application ([bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop))
+
+| Main View | White Chassis Reflection | Screen Bezel Closeup |
+| :---: | :---: | :---: |
+| ![Main View](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-main-use.png) | ![White Chassis Reflection](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-white-reflection.png) | ![Screen Bezel Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-white-screen-bezel.png) |
+| **Keypad Backlight Closeup** | **Rear Camera Closeup** | **Display Settings** |
+| ![Keypad Backlight Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-black-keypad-backlight.png) | ![Rear Camera Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-back-camera.png) | ![Display Settings](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-settings-display.png) |
+
+### Native Emulator Firmware Frames ([bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator))
+
+| Idle Home Screen | Main Menu (12-Icon Grid) | Music Player (陈致逸 - 山雀儿) | UC Browser (Mobile Sohu News) |
+| :---: | :---: | :---: | :---: |
+| <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-idle.png" width="180" alt="Idle Home Screen" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-main-menu.png" width="180" alt="Main Menu (12-Icon Grid)" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-music-player.png" width="180" alt="Music Player (陈致逸 - 山雀儿)" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-uc-sohu.png" width="180" alt="UC Browser (Mobile Sohu News)" /> |
+| **Game: UFO Invasion** | **Game: Magic Match-3** | **English Hall Main Menu** | **English-Chinese Dictionary (`apple`)** |
+| <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-game-ufo.png" width="180" alt="Game: UFO Invasion" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-game-match3.png" width="180" alt="Game: Magic Match-3" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-english-hall.png" width="180" alt="English Hall Main Menu" /> | <img src="https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-emulator/main/docs/assets/screenshot-english-dict.png" width="180" alt="English-Chinese Dictionary (apple)" /> |
+
+> See [bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator/blob/main/README_en.md#screenshots) for additional native LCD captures (System Settings, Synthetic Camera Preview, Vocabulary Trainer, English Exam) and architecture diagrams.
+
+### 1:1 3D Phone Model & Details ([bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender))
+
+| White & Black Units (Front) | White & Black Units (Rear) | Black Keypad Closeup | White Bottom Ports |
+| :---: | :---: | :---: | :---: |
+| ![White and Black Units Front](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/hero_dual_front.png) | ![White and Black Units Rear](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/hero_dual_back.png) | ![Black Keypad Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/black_keypad_macro.png) | ![White Bottom Ports](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-blender/main/docs/assets/white_bottom.png) |
+
+> See [bbk-cappuccino-blender](https://github.com/rainafter-labs/bbk-cappuccino-blender/blob/main/README_en.md#showcase) for more single-colorway views and macro renders.
+
 ## Feature Overview
 
 | Area | Capabilities | Owned By |
