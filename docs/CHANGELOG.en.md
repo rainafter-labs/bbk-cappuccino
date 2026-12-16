@@ -8,18 +8,25 @@ This file documents user-facing features, improvements, and fixes in each public
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-16
+
 ### Added
 
+- **Split-pane Liquid Glass Settings with live search**: Redesigned the Settings dialog with a two-column inset-grouped layout, sidebar navigation, instant bilingual search, detail subpages, and a dedicated Battery & Peripherals tab.
+- **Two-way host folder sync for the virtual SD card**: Select any local folder directly as the phone's SD card; files sync automatically on boot and changes are safely written back on shutdown or swap.
+- **Live host webcam capture**: Streams live frames from your computer's camera into the emulated phone so built-in camera features work with real video input.
 - **Standard and Full Linux AppImage editions**: The Standard build uses your system's WebKitGTK 4.1, GTK 3, and GStreamer libraries for a smaller download, while the Full build bundles those UI and audio runtimes for distributions that lack them. Both editions include the emulator and 3D phone model and automatically register a desktop entry and icon on first launch.
 
 ### Changed
 
+- **Streamlined single-folder firmware setup**: Replaced archive import and separate factory `config` pickers with direct in-place selection of an extracted firmware folder, automatically detecting its `config/` directory.
 - **Smaller bundled emulator footprint**: Dropped unused headless graphics dependencies and kept only the ARM emulation components, reducing package size and first-launch extraction time.
 
 ### Fixed
 
-- **macOS Settings rendering**: Fixed black rectangles appearing on certain controls inside the Settings dialog on macOS.
-- **Linux taskbar icon and AppImage relaunch**: Fixed the missing application icon in Linux taskbars/app switchers and ensured in-app restarts reopen the current AppImage path reliably.
+- **macOS Settings rendering and nested glass buttons**: Fixed black rectangles on Settings controls on macOS and eliminated background bleed-through on nested glass button groups inside menus or hot-reloaded views.
+- **Settings restoration and compliance reset**: Fixed saved settings hydration on startup and ensured clearing the firmware folder resets the compliance acknowledgment state.
+- **Linux camera preview, taskbar icon, and AppImage relaunch**: Fixed Linux WebView camera mounting and frame fallback decoding, restored the missing taskbar/app-switcher icon, and ensured in-app restarts reopen the current AppImage path reliably.
 
 ## [v0.1.0] - 2026-12-14
 
