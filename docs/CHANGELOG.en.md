@@ -8,6 +8,12 @@ This file documents user-facing features, improvements, and fixes in each public
 
 ## [Unreleased]
 
+## [v0.2.1] - 2026-12-16
+
+### Fixed
+
+- **Linux AppImage firmware boot failure (`Errno 30: Read-only file system`)**: Moved the packaged emulator's working directory and default internal NAND storage image out of the read-only application bundle into the user's writable application data directory, isolated per firmware folder. Both Standard and Full Linux AppImage editions now boot firmware directly from read-only mounts, and macOS/Windows users keep their per-firmware NAND data across app upgrades.
+
 ## [v0.2.0] - 2026-12-16
 
 ### Added
