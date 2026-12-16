@@ -2,10 +2,12 @@
 """测试打包命名、macOS .app 组装、CI 摘要生成与双语发行说明工具。"""
 
 import hashlib
+import io
 import json
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -310,6 +312,18 @@ class ReleaseToolsTests(unittest.TestCase):
                     "--changelog-zh", str(zh_file),
                     "--changelog-en", str(en_file),
                 ])
+
+            # 模拟 Windows runner 默认 cp1252 控制台编码，确保中文日志输出不会抛出 UnicodeEncodeError
+            buf = io.BytesIO()
+            cp1252_stdout = io.TextIOWrapper(buf, encoding="cp1252", errors="strict")
+            with patch.object(sys, "stdout", cp1252_stdout):
+                release_notes_main([
+                    "check-changelog", "v0.2.0",
+                    "--changelog-zh", str(zh_file),
+                    "--changelog-en", str(en_file),
+                ])
+                cp1252_stdout.flush()
+            self.assertIn("v0.2.0", buf.getvalue().decode("utf-8"))
 
     def test_hdiutil_retries_on_resource_busy(self):
         with tempfile.TemporaryDirectory() as tmp:

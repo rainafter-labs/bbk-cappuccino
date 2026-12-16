@@ -16,6 +16,8 @@ on:
     types: [upstream-release]
 permissions:
   contents: read
+env:
+  PYTHONUTF8: '1'
 concurrency:
   group: product-${{ github.ref }}
   cancel-in-progress: false

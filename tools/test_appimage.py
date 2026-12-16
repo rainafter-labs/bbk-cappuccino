@@ -17,7 +17,7 @@ class AppImageTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
 
     def test_tool_hashes_cover_both_builders(self):
         for _, _, hashes in TOOLS.values():
@@ -54,10 +54,10 @@ class AppImageTests(unittest.TestCase):
         identifier = "io.github.rainafterlabs.bbk-cappuccino"
         entry = desktop_files(appdir, icons, {"identifier": identifier, "productName": "BBK Cappuccino"})
         self.assertEqual(entry.name, identifier + ".desktop")
-        self.assertEqual((appdir / entry.name).resolve(), entry)
+        self.assertEqual((appdir / entry.name).resolve(), entry.resolve())
         self.assertFalse(os.readlink(appdir / entry.name).startswith("/"))
         for line in ("Exec=bbk-cappuccino-desktop", f"Icon={identifier}", f"StartupWMClass={identifier}"):
-            self.assertIn(line, entry.read_text().splitlines())
+            self.assertIn(line, entry.read_text(encoding="utf-8").splitlines())
         self.assertTrue(os.access(appdir / "AppRun", os.X_OK))
         self.assertEqual((appdir / ".DirIcon").read_bytes(), b"icon")
         self.assertEqual(len(list(appdir.glob("usr/share/icons/hicolor/*/apps/*.png"))), 4)
@@ -65,8 +65,8 @@ class AppImageTests(unittest.TestCase):
         full_entry = desktop_files(full, icons, {"identifier": identifier, "productName": "BBK Cappuccino"}, full=True)
         self.assertEqual(entry.read_bytes(), full_entry.read_bytes())
         self.assertEqual((full / ".DirIcon").read_bytes(), b"icon")
-        self.assertIn("-full.AppImage", (appdir / "AppRun").read_text())
-        self.assertIn("WEBKIT_INJECTED_BUNDLE_PATH", (full / "AppRun").read_text())
+        self.assertIn("-full.AppImage", (appdir / "AppRun").read_text(encoding="utf-8"))
+        self.assertIn("WEBKIT_INJECTED_BUNDLE_PATH", (full / "AppRun").read_text(encoding="utf-8"))
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "普通版启动脚本仅适用于 Linux")
     def test_standard_checks_libraries_and_forwards_arguments(self):

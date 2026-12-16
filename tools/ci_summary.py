@@ -267,7 +267,16 @@ def _write_output(markdown, output_path):
         sys.stdout.write(markdown)
 
 
+def _ensure_utf8_stdio():
+    # Why: Windows 默认 stdout/stderr 为 cp1252，直接写出包含状态 emoji 的摘要文本会触发编码异常。
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv=None):
+    _ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description="生成 GitHub Actions Job Summary")
     sub = parser.add_subparsers(dest="cmd", required=True)
 

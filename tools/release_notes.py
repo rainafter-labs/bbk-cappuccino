@@ -405,7 +405,16 @@ def _find_previous_release(workspace_repo, current_tag):
     return None, None
 
 
+def _ensure_utf8_stdio():
+    # Why: Windows 默认 stdout/stderr 为 cp1252，输出中文校验提示或 Markdown 文本时会触发 UnicodeEncodeError。
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv=None):
+    _ensure_utf8_stdio()
     parser = argparse.ArgumentParser(description="生成或校验 BBK Cappuccino 双语发行说明")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
