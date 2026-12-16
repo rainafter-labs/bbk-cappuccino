@@ -111,7 +111,7 @@ jobs:
             diff -u <(jq -S . previous.lock.json) <(jq -S . release.lock.json)
           else
             python3 tools/release_notes.py draft-body release.lock.json --output draft-body.md
-            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --notes-file draft-body.md
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "$GITHUB_REF_NAME" --notes-file draft-body.md
           fi
 
   frontend:
@@ -460,4 +460,4 @@ jobs:
             --changelog-en docs/CHANGELOG.en.md \
             --output release-notes.md
           gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" staged/release-packages/* --clobber
-          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md --draft=false
+          gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --draft=false
