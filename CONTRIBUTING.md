@@ -43,7 +43,7 @@ meta --tag model --include . git diff --stat HEAD
 
 在各仓库分别提交改动，先发布兼容的生产端，再更新需要新能力的消费者。主仓库只提交产品级改动。
 
-需要写入英文发行说明的改动，可以保留中文提交标题，在提交正文末尾另起一行写 `Release-note-en: Fix the taskbar icon on Linux`。已合入的提交可通过[英文标题表](docs/changelogs/english.json)补译，详见[发行指南](docs/releases.md)。
+面向用户的产品变更统一在[更新日志](docs/CHANGELOG.md)与[英文更新日志](docs/CHANGELOG.en.md)中维护，日常改动可先记录在未发布章节，打产品标签前归档到对应版本号，详见[发行指南](docs/releases.md)。
 
 ## 跨仓库工作树
 

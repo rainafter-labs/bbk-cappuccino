@@ -29,10 +29,12 @@ from package import (
     verify_stage,
 )
 from release_notes import (
-    _gh_compare_commits,
-    _gh_recent_commits,
+    build_compare_links,
     encode_lock_marker,
+    extract_changelog_section,
     extract_lock_from_body,
+    load_bilingual_changelog,
+    main as release_notes_main,
     render_release_notes,
 )
 
@@ -170,47 +172,92 @@ class ReleaseToolsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "制品不匹配"):
                 verify_stage(root, tag)
 
-    @patch("release_notes.subprocess.check_output")
-    def test_github_history_reads_english_commit_notes(self, get):
-        get.return_value = json.dumps([{"sha": "abcdef1", "message": "fix(ui): 修正图标\n\nRelease-note-en: Fix the icon\n"}])
-        recent = _gh_recent_commits("org/repo", "head")
-        self.assertEqual(recent, _gh_compare_commits("org/repo", "base", "head"))
-        self.assertEqual(recent[0]["english"], "Fix the icon")
-        self.assertEqual(recent[0]["subject"], "fix(ui): 修正图标")
+    def test_extract_changelog_section_variants_and_errors(self):
+        sample = """# Changelog
+
+## [Unreleased]
+
+### Added
+- Pending item
+
+## [v0.2.0] - 2026-12-16
+
+### Added
+- Add Linux Standard and Full AppImages.
+
+```sh
+## fake heading inside code fence
+# another comment
+```
+
+## [0.1.0](https://example.com/v0.1.0) - 2026-12-14
+
+### Added
+- Initial release.
+
+[v0.2.0]: https://example.com/compare/v0.1.0...v0.2.0
+[0.1.0]: https://example.com/releases/tag/v0.1.0
+"""
+        v020 = extract_changelog_section(sample, "v0.2.0")
+        self.assertIn("#### Added", v020)
+        self.assertIn("Add Linux Standard and Full AppImages.", v020)
+        self.assertIn("## fake heading inside code fence", v020)
+        self.assertIn("# another comment", v020)
+        self.assertNotIn("Pending item", v020)
+        self.assertNotIn("Initial release.", v020)
+
+        # 不带 v 前缀与带 v 前缀均可匹配，且剥离文末引用链接定义
+        v010 = extract_changelog_section(sample, "v0.1.0")
+        self.assertEqual(v010, "#### Added\n- Initial release.")
+        self.assertEqual(extract_changelog_section(sample, "0.1.0"), v010)
+
+        with self.assertRaisesRegex(ValueError, "未在更新日志中找到"):
+            extract_changelog_section(sample, "v9.9.9")
+
+        with self.assertRaisesRegex(ValueError, "内容为空"):
+            extract_changelog_section("## [v0.3.0] - 2026-12-20\n\n## [v0.2.0]\n- ok\n", "v0.3.0")
+
+        with self.assertRaisesRegex(ValueError, "重复"):
+            extract_changelog_section("## [v0.2.0]\n- a\n## [0.2.0]\n- b\n", "v0.2.0")
 
     def test_bilingual_release_notes_and_lock_marker_roundtrip(self):
         marker = encode_lock_marker(SAMPLE_LOCK)
         self.assertEqual(extract_lock_from_body(f"hello\n{marker}\nworld"), SAMPLE_LOCK)
 
-        changes = {
-            "Desktop": {
-                "repo": "rainafter-labs/bbk-cappuccino-desktop",
-                "prev": "9" * 40,
-                "cur": "2" * 40,
-                "commits": [
-                    {"sha": "abcdef1", "subject": "feat(desktop): ✨ 新增 Liquid Glass 上游检查与安全更新命令"},
-                    {"sha": "1234567", "subject": "fix(gpu): 🐛 清理 macOS 编译警告", "english": "Fix macOS build warnings"},
-                    {"sha": "ab12345", "subject": "docs: Update the Linux guide"},
-                    {"sha": "1000000", "subject": "fix: 未知标题", "english": "未翻译"},
-                ],
-            }
+        zh_changelog = "# 更新日志\n\n## [v0.2.0] - 2026-12-16\n\n### 新增\n- 新增双规格 Linux AppImage 安装包。\n"
+        en_changelog = "# Changelog\n\n## [v0.2.0] - 2026-12-16\n\n### Added\n- Add Standard and Full Linux AppImage packages.\n"
+        zh_section = extract_changelog_section(zh_changelog, "v0.2.0")
+        en_section = extract_changelog_section(en_changelog, "v0.2.0")
+
+        prev_lock = {
+            "desktop": {"commit": "9" * 40},
+            "emulator": {"git_tag": "v0.2.1", "commit": "8" * 40},
+            "blender": {"git_tag": "v1.0.1", "commit": "4" * 40},
         }
+        compare_links = build_compare_links(SAMPLE_LOCK, prev_lock)
+        self.assertEqual([item[0] for item in compare_links], ["Desktop", "Emulator"])
+        self.assertEqual(compare_links[1][1], "v0.2.1...v0.2.3")
+
         notes = render_release_notes(
             SAMPLE_LOCK,
+            changelog_zh=zh_section,
+            changelog_en=en_section,
             checksums=[("BBK-Cappuccino-v0.2.0-macos-arm64.dmg", "f" * 64)],
-            changes=changes,
             previous_tag="v0.1.0",
+            previous_lock=prev_lock,
         )
         self.assertIn("## 简体中文", notes)
         self.assertIn("## English", notes)
         zh, en = notes.split("## English")
-        self.assertIn("✨ 新增 Liquid Glass", zh)
-        self.assertIn("Add commands to check for upstream Liquid Glass", en)
-        self.assertIn("Fix macOS build warnings", en)
-        self.assertIn("Update the Linux guide", en)
+        self.assertIn("#### 新增", zh)
+        self.assertIn("新增双规格 Linux AppImage 安装包。", zh)
+        self.assertIn("#### Added", en)
+        self.assertIn("Add Standard and Full Linux AppImage packages.", en)
         self.assertNotRegex(en, r"[\u3400-\u9fff]")
-        for item in changes["Desktop"]["commits"]:
-            self.assertEqual(notes.count("/commit/" + item["sha"] + ")"), 2)
+        self.assertIn("compare/v0.1.0...v0.2.0", notes)
+        self.assertIn("Desktop ([`9999999...2222222`]", notes)
+        self.assertIn("Emulator ([`v0.2.1...v0.2.3`]", notes)
+        self.assertNotIn("Blender ([`", notes)
         self.assertIn("BBK-Cappuccino-v0.2.0-macos-arm64.dmg", notes)
         for cpu, arch in (("x86_64", "x64"), ("aarch64", "arm64")):
             base = f"BBK-Cappuccino-v0.2.0-linux-{arch}"
@@ -223,6 +270,46 @@ class ReleaseToolsTests(unittest.TestCase):
             self.assertNotIn(f"linux-{arch}.tar.gz", notes)
         self.assertIn("xattr -cr", notes)
         self.assertEqual(extract_lock_from_body(notes), SAMPLE_LOCK)
+
+    def test_release_notes_cli_check_generate_and_repo_changelogs(self):
+        # 校验仓库自带双语 CHANGELOG 对已有发行标签 v0.1.0 可解析且英文区无中文字符
+        zh_v010, en_v010 = load_bilingual_changelog("v0.1.0")
+        self.assertIn("#### 新增", zh_v010)
+        self.assertIn("#### Added", en_v010)
+        self.assertNotRegex(en_v010, r"[\u3400-\u9fff]")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            zh_file = root / "CHANGELOG.md"
+            en_file = root / "CHANGELOG.en.md"
+            lock_file = root / "release.lock.json"
+            out_file = root / "release-notes.md"
+            zh_file.write_text("# 更新日志\n\n## [v0.2.0] - 2026-12-16\n\n### 修复\n- 修复图标。\n", encoding="utf-8")
+            en_file.write_text("# Changelog\n\n## [v0.2.0] - 2026-12-16\n\n### Fixed\n- Fix app icon.\n", encoding="utf-8")
+            lock_file.write_text(json.dumps(SAMPLE_LOCK), encoding="utf-8")
+
+            release_notes_main([
+                "check-changelog", "v0.2.0",
+                "--changelog-zh", str(zh_file),
+                "--changelog-en", str(en_file),
+            ])
+            release_notes_main([
+                "generate", str(lock_file),
+                "--changelog-zh", str(zh_file),
+                "--changelog-en", str(en_file),
+                "--no-gh",
+                "--output", str(out_file),
+            ])
+            generated = out_file.read_text(encoding="utf-8")
+            self.assertIn("修复图标。", generated)
+            self.assertIn("Fix app icon.", generated)
+
+            with self.assertRaises(SystemExit):
+                release_notes_main([
+                    "check-changelog", "v9.9.9",
+                    "--changelog-zh", str(zh_file),
+                    "--changelog-en", str(en_file),
+                ])
 
     def test_hdiutil_retries_on_resource_busy(self):
         with tempfile.TemporaryDirectory() as tmp:

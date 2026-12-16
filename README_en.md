@@ -6,7 +6,7 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#license)
 [![中文 README](https://img.shields.io/badge/README-%E4%B8%AD%E6%96%87-blue)](README.md)
 
-[简体中文](README.md) | English · [Contributing Guide](CONTRIBUTING.md) · [Architecture & Contracts](docs/architecture.md) · [Builds & Releases](docs/releases.md)
+[简体中文](README.md) | English · [Changelog](docs/CHANGELOG.en.md) · [Contributing Guide](CONTRIBUTING.md) · [Architecture & Contracts](docs/architecture.md) · [Builds & Releases](docs/releases.md)
 
 **BBK Cappuccino** is a cross-platform 3D desktop emulator project for the **BBK i518 / i518B Music Phone**, natively supporting **Linux (x64 / ARM64)**, **macOS (Apple Silicon / Intel)**, and **Windows (x64)**.
 

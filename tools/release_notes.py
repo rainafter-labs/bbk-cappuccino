@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""生成中英双语产品发行说明，并支持在 Release 正文中嵌入/提取 release.lock.json 标记。"""
+"""基于中英双语 CHANGELOG 生成产品发行说明，并支持在 Release 正文中嵌入/提取 release.lock.json 标记。"""
 
 import argparse
 import base64
@@ -10,20 +10,17 @@ import re
 import subprocess
 import sys
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_CHANGELOG_ZH = REPO_ROOT / "docs/CHANGELOG.md"
+DEFAULT_CHANGELOG_EN = REPO_ROOT / "docs/CHANGELOG.en.md"
+
 LOCK_MARKER_RE = re.compile(r"<!--\s*bbk-release-lock-b64:([A-Za-z0-9+/=]+)\s*-->")
-
-TYPE_LABELS = {
-    "feat": ("新特性", "Features"),
-    "fix": ("缺陷修复", "Bug Fixes"),
-    "perf": ("性能优化", "Performance"),
-    "refactor": ("架构重构", "Refactoring"),
-    "docs": ("文档更新", "Documentation"),
-    "test": ("测试验证", "Tests"),
-    "chore": ("工程与构建", "Chore & CI"),
-    "other": ("其他变更", "Other Changes"),
-}
-
-COMMIT_TYPE_RE = re.compile(r"^(feat|fix|perf|refactor|docs|test|chore|style|ci|build)(?:\([^)]+\))?!?:\s*(.+)$")
+H2_VERSION_RE = re.compile(
+    r"^##[ \t]+(?:\[([^\]]+)\](?:\([^)]*\))?|(\S+))(?:\s*(?:[-–—|:]|\().*)?$"
+)
+ATX_HEADING_RE = re.compile(r"^(#{1,6})([ \t]+.*)$")
+FENCE_RE = re.compile(r"^[ \t]{0,3}(`{3,}|~{3,})")
+LINK_DEF_RE = re.compile(r"^[ \t]{0,3}\[[^\]]+\]:[ \t]+\S+")
 
 
 def encode_lock_marker(lock):
@@ -54,141 +51,179 @@ def parse_checksum_files(checksum_dir):
     return entries
 
 
-def _gh_commits(repo, endpoint, selector):
-    """保留完整提交消息，读取可选的英文发行说明。"""
-    try:
-        out = subprocess.check_output(
-            ["gh", "api", f"repos/{repo}/{endpoint}", "--jq",
-             f"{selector} | map({{sha: .sha[0:7], message: .commit.message}})"],
-            text=True,
-            stderr=subprocess.DEVNULL,
-        )
-        rows = json.loads(out)
-    except (subprocess.SubprocessError, FileNotFoundError, json.JSONDecodeError):
-        return []
-    commits = []
-    for row in rows:
-        subject, _, body = row["message"].partition("\n")
-        english = re.search(r"^Release-note-en:[ \t]*(.+)$", body, re.I | re.M)
-        commits.append({
-            "sha": row["sha"], "subject": subject.strip(), "repo": repo,
-            "english": english[1].strip() if english else "",
-        })
-    return commits
+def _normalize_version(tag):
+    cleaned = (tag or "").strip()
+    if cleaned.startswith(("v", "V")):
+        cleaned = cleaned[1:]
+    return cleaned.lower()
 
 
-def _gh_compare_commits(repo, base_sha, head_sha):
-    if not base_sha or not head_sha or base_sha == head_sha:
-        return []
-    return _gh_commits(repo, f"compare/{base_sha}...{head_sha}", ".commits")
+def _strip_trailing_link_defs(lines):
+    """剥离段落尾部 Keep a Changelog 风格的引用式链接定义。"""
+    end = len(lines)
+    while end > 0:
+        line = lines[end - 1]
+        if not line.strip() or LINK_DEF_RE.match(line):
+            end -= 1
+            continue
+        break
+    return lines[:end]
 
 
-def _gh_recent_commits(repo, head_sha, limit=15):
-    if not head_sha:
-        return []
-    return _gh_commits(repo, f"commits?sha={head_sha}&per_page={limit}", ".")
-
-
-def fetch_cross_repo_changes(lock, previous_lock=None, workspace_repo="rainafter-labs/bbk-cappuccino"):
-    """按仓库采集与上一发行版之间的提交增量（首个版本则取近期提交）。"""
-    repos = [
-        ("Desktop", "rainafter-labs/bbk-cappuccino-desktop",
-         (previous_lock or {}).get("desktop", {}).get("commit"),
-         lock["desktop"]["commit"]),
-        ("Emulator", lock["emulator"]["repo"],
-         (previous_lock or {}).get("emulator", {}).get("commit"),
-         lock["emulator"]["commit"]),
-        ("Blender", lock["blender"]["repo"],
-         (previous_lock or {}).get("blender", {}).get("commit"),
-         lock["blender"]["commit"]),
-        ("Workspace", workspace_repo,
-         (previous_lock or {}).get("workspace"),
-         lock.get("workspace")),
-    ]
-    grouped = {}
-    for label, repo, prev_sha, cur_sha in repos:
-        if prev_sha:
-            items = _gh_compare_commits(repo, prev_sha, cur_sha)
-        else:
-            items = _gh_recent_commits(repo, cur_sha, limit=12 if label == "Desktop" else 6)
-        if items:
-            grouped[label] = {
-                "repo": repo,
-                "prev": prev_sha,
-                "cur": cur_sha,
-                "commits": items,
-            }
-    return grouped
-
-
-def _classify_commit(subject):
-    match = COMMIT_TYPE_RE.match(subject)
-    if not match:
-        return "other", subject
-    kind = match.group(1)
-    if kind in ("style", "ci", "build"):
-        kind = "chore"
-    return kind, match.group(2).strip()
-
-
-ENGLISH_TITLES = Path(__file__).resolve().parents[1] / "docs/changelogs/english.json"
-HAN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]")
-
-
-def _english_description(item, desc, titles):
-    # 提交前缀、范围和表情可能随提交整理变化，译文只匹配正文。
-    title = re.sub(r"^[^\w]+\s+", "", desc)
-    for candidate in (item.get("english"), titles.get(title), desc):
-        if candidate and re.search("[a-zA-Z]", candidate) and not HAN.search(candidate):
-            return candidate
-    return None
-
-
-def _format_changes_block(changes, lang):
-    if not changes:
-        return ["_暂无跨仓库增量提交记录。_" if lang == "zh" else "_No cross-repository commit diff available._"]
-    titles = json.loads(ENGLISH_TITLES.read_text(encoding="utf-8")) if lang == "en" else {}
-    lines = []
-    for label, info in changes.items():
-        repo = info["repo"]
-        compare_hint = ""
-        if info["prev"] and info["cur"] and info["prev"] != info["cur"]:
-            compare_hint = f" · [`{info['prev'][:7]}...{info['cur'][:7]}`](https://github.com/{repo}/compare/{info['prev'][:7]}...{info['cur'][:7]})"
-        lines.append(f"#### {label} (`{repo}`){compare_hint}")
-        lines.append("")
-        buckets = {}
-        for item in info["commits"]:
-            kind, desc = _classify_commit(item["subject"])
-            if lang == "en":
-                desc = _english_description(item, desc, titles)
-                if not desc:
-                    print(f"缺少英文发行说明：{repo}@{item['sha']} {item['subject']}", file=sys.stderr)
-            buckets.setdefault(kind, []).append((item["sha"], desc))
-        for kind in ("feat", "fix", "perf", "refactor", "docs", "test", "chore", "other"):
-            entries = buckets.get(kind)
-            if not entries:
+def _demote_headings(text, levels=1):
+    """将 Markdown 段落中的 ATX 标题下移指定层级（跳过围栏代码块）。"""
+    if levels <= 0:
+        return text
+    out = []
+    fence = None
+    for line in text.splitlines():
+        fence_match = FENCE_RE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence is None:
+                fence = marker[0] * len(marker)
+            elif line.lstrip().startswith(fence[0] * len(fence)) and not line.lstrip().strip(fence[0]).strip():
+                fence = None
+            out.append(line)
+            continue
+        if fence is None:
+            heading = ATX_HEADING_RE.match(line)
+            if heading:
+                hashes = "#" * min(6, len(heading.group(1)) + levels)
+                out.append(f"{hashes}{heading.group(2)}")
                 continue
-            zh_lbl, en_lbl = TYPE_LABELS[kind]
-            lbl = zh_lbl if lang == "zh" else en_lbl
-            untranslated = []
-            for sha, desc in entries:
-                link = f"[`{sha}`](https://github.com/{repo}/commit/{sha})"
-                if desc:
-                    lines.append(f"- **[{lbl}]** {desc} ({link})")
-                else:
-                    untranslated.append(link)
-            if untranslated:
-                lines.append(f"- **[{lbl}]** {', '.join(untranslated)}")
-        lines.append("")
-    return lines
+        out.append(line)
+    return "\n".join(out)
+
+
+def extract_changelog_section(text, version_tag, *, demote_headings=1):
+    """从 CHANGELOG 文本中提取指定版本（二级标题）的非空正文。"""
+    target = _normalize_version(version_tag)
+    if not target:
+        raise ValueError("版本号不能为空")
+
+    sections = []
+    collecting = False
+    current = []
+    fence = None
+
+    for line in (text or "").splitlines():
+        fence_match = FENCE_RE.match(line)
+        if fence_match:
+            marker = fence_match.group(1)
+            if fence is None:
+                fence = marker[0] * len(marker)
+            elif line.lstrip().startswith(fence[0] * len(fence)) and not line.lstrip().strip(fence[0]).strip():
+                fence = None
+            if collecting:
+                current.append(line)
+            continue
+
+        if fence is None and (line.startswith("## ") or line.startswith("##\t") or line.startswith("# ")):
+            if collecting:
+                sections.append(current)
+                collecting = False
+                current = []
+            match = H2_VERSION_RE.match(line)
+            if match:
+                label = (match.group(1) or match.group(2) or "").strip()
+                if _normalize_version(label) == target:
+                    collecting = True
+            continue
+
+        if collecting:
+            current.append(line)
+
+    if collecting:
+        sections.append(current)
+
+    if not sections:
+        raise ValueError(f"未在更新日志中找到版本 {version_tag} 的章节")
+    if len(sections) > 1:
+        raise ValueError(f"更新日志中存在多个重复的版本 {version_tag} 章节")
+
+    body_lines = _strip_trailing_link_defs(sections[0])
+    body = "\n".join(body_lines).strip()
+    if not body:
+        raise ValueError(f"更新日志中的版本 {version_tag} 章节内容为空")
+    return _demote_headings(body, levels=demote_headings)
+
+
+def load_bilingual_changelog(
+    version_tag,
+    zh_path=DEFAULT_CHANGELOG_ZH,
+    en_path=DEFAULT_CHANGELOG_EN,
+):
+    """读取并校验中英双语 CHANGELOG 中对应版本的非空更新说明。"""
+    results = []
+    for label, raw_path in (("中文", zh_path), ("英文", en_path)):
+        path = Path(raw_path)
+        if not path.is_file():
+            raise ValueError(f"缺少{label}更新日志文件：{path}")
+        try:
+            section = extract_changelog_section(path.read_text(encoding="utf-8"), version_tag)
+        except ValueError as exc:
+            raise ValueError(f"{label}更新日志（{path}）校验失败：{exc}") from exc
+        results.append(section)
+    return results[0], results[1]
+
+
+def build_compare_links(lock, previous_lock=None, workspace_repo="rainafter-labs/bbk-cappuccino"):
+    """根据当前与上一版 release.lock.json 生成发生变更的上游与桌面仓库 Compare 链接。"""
+    if not previous_lock:
+        return []
+    desktop_repo = "rainafter-labs/bbk-cappuccino-desktop"
+    emu = lock["emulator"]
+    bld = lock["blender"]
+    prev_emu = previous_lock.get("emulator") or {}
+    prev_bld = previous_lock.get("blender") or {}
+    repos = [
+        (
+            "Desktop",
+            desktop_repo,
+            (previous_lock.get("desktop") or {}).get("commit"),
+            lock["desktop"]["commit"],
+            None,
+            None,
+        ),
+        (
+            "Emulator",
+            emu["repo"],
+            prev_emu.get("commit"),
+            emu["commit"],
+            prev_emu.get("git_tag"),
+            emu.get("git_tag"),
+        ),
+        (
+            "Blender",
+            bld["repo"],
+            prev_bld.get("commit"),
+            bld["commit"],
+            prev_bld.get("git_tag"),
+            bld.get("git_tag"),
+        ),
+    ]
+    links = []
+    for label, repo, prev_sha, cur_sha, prev_tag, cur_tag in repos:
+        if not prev_sha or not cur_sha or prev_sha == cur_sha:
+            continue
+        display = (
+            f"{prev_tag}...{cur_tag}"
+            if prev_tag and cur_tag and prev_tag != cur_tag
+            else f"{prev_sha[:7]}...{cur_sha[:7]}"
+        )
+        url = f"https://github.com/{repo}/compare/{prev_sha[:7]}...{cur_sha[:7]}"
+        links.append((label, display, url))
+    return links
 
 
 def render_release_notes(
     lock,
+    changelog_zh,
+    changelog_en,
     checksums=(),
-    changes=None,
     previous_tag=None,
-    manual_notes=None,
+    previous_lock=None,
     workspace_repo="rainafter-labs/bbk-cappuccino",
 ):
     product = lock.get("product") or "dev"
@@ -200,18 +235,20 @@ def render_release_notes(
     emu_repo = emu["repo"]
     bld_repo = bld["repo"]
 
+    zh_body = (changelog_zh or "").strip()
+    en_body = (changelog_en or "").strip()
+    if not zh_body:
+        raise ValueError("中文更新日志内容不能为空")
+    if not en_body:
+        raise ValueError("英文更新日志内容不能为空")
+
     lines = [
         "[简体中文](#简体中文) | [English](#english)",
         "",
-    ]
-    if manual_notes and manual_notes.strip():
-        lines += [manual_notes.strip(), "", "---", ""]
-
-    # ===== 简体中文 =====
-    lines += [
+        # ===== 简体中文 =====
         "## 简体中文",
         "",
-        f"**BBK Cappuccino {product}** 整合了桌面应用壳、MT6235B 模拟器 Sidecar 与 1:1 Blender i518 3D 资产，提供面向五个目标平台的七个安装包。",
+        f"**BBK Cappuccino {product}** 是步步高 i518 / i518B 音乐手机的跨平台 3D 桌面模拟器，内置桌面应用、MT6235B 模拟器内核与 1:1 3D 机身模型，本次面向五个目标平台提供七个安装包。",
         "",
         "### 组件版本清单",
         "",
@@ -224,7 +261,8 @@ def render_release_notes(
         "",
         "### 更新内容",
         "",
-        *_format_changes_block(changes or {}, "zh"),
+        zh_body,
+        "",
         "### 下载与安装指南",
         "",
         "| 平台 | 安装包 | 使用方式 |",
@@ -245,13 +283,10 @@ def render_release_notes(
         "",
         "---",
         "",
-    ]
-
-    # ===== English =====
-    lines += [
+        # ===== English =====
         "## English",
         "",
-        f"**BBK Cappuccino {product}** bundles the Tauri v2 3D desktop shell, the MT6235B emulator sidecar, and 1:1 Blender i518 3D assets in seven packages for five targets.",
+        f"**BBK Cappuccino {product}** is a cross-platform 3D desktop emulator for the BBK i518 / i518B music phone, combining the desktop app, MT6235B emulator engine, and 1:1 3D phone model in seven packages for five targets.",
         "",
         "### Component Versions",
         "",
@@ -264,7 +299,8 @@ def render_release_notes(
         "",
         "### What's Changed",
         "",
-        *_format_changes_block(changes or {}, "en"),
+        en_body,
+        "",
         "### Downloads & Installation",
         "",
         "| Platform | Package | How to Install / Run |",
@@ -285,9 +321,16 @@ def render_release_notes(
         "",
     ]
 
+    compare_links = build_compare_links(lock, previous_lock, workspace_repo)
     if previous_tag:
         lines += [
             f"**Full Workspace Diff**: https://github.com/{workspace_repo}/compare/{previous_tag}...{product}",
+            "",
+        ]
+    if compare_links:
+        formatted = " · ".join(f"{label} ([`{disp}`]({url}))" for label, disp, url in compare_links)
+        lines += [
+            f"**Component Diffs**: {formatted}",
             "",
         ]
 
@@ -363,7 +406,7 @@ def _find_previous_release(workspace_repo, current_tag):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="生成或读取 BBK Cappuccino 双语发行说明")
+    parser = argparse.ArgumentParser(description="生成或校验 BBK Cappuccino 双语发行说明")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_draft = sub.add_parser("draft-body", help="生成草稿占位正文（内嵌锁定清单标记）")
@@ -374,12 +417,18 @@ def main(argv=None):
     p_extract.add_argument("body_file")
     p_extract.add_argument("--output", required=True)
 
-    p_gen = sub.add_parser("generate", help="生成最终双语 Release Notes")
+    p_check = sub.add_parser("check-changelog", help="校验中英双语 CHANGELOG 是否包含指定版本章节")
+    p_check.add_argument("version_tag")
+    p_check.add_argument("--changelog-zh", default=str(DEFAULT_CHANGELOG_ZH))
+    p_check.add_argument("--changelog-en", default=str(DEFAULT_CHANGELOG_EN))
+
+    p_gen = sub.add_parser("generate", help="基于双语 CHANGELOG 生成最终 Release Notes")
     p_gen.add_argument("lock_file")
     p_gen.add_argument("--checksums-dir", default=None)
-    p_gen.add_argument("--manual-notes", default=None)
+    p_gen.add_argument("--changelog-zh", default=str(DEFAULT_CHANGELOG_ZH))
+    p_gen.add_argument("--changelog-en", default=str(DEFAULT_CHANGELOG_EN))
     p_gen.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "rainafter-labs/bbk-cappuccino"))
-    p_gen.add_argument("--no-gh", action="store_true", help="离线模式，不调用 gh API 查询历史提交")
+    p_gen.add_argument("--no-gh", action="store_true", help="离线模式，不调用 gh API 查询上一发行版")
     p_gen.add_argument("--output", default=None)
 
     args = parser.parse_args(argv)
@@ -399,22 +448,32 @@ def main(argv=None):
         if not lock:
             sys.exit("未在 Release 正文中找到内嵌的 release.lock.json 标记")
         Path(args.output).write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    elif args.cmd == "check-changelog":
+        try:
+            load_bilingual_changelog(args.version_tag, args.changelog_zh, args.changelog_en)
+        except ValueError as exc:
+            sys.exit(str(exc))
+        print(f"已验证双语更新日志包含版本 {args.version_tag}")
     elif args.cmd == "generate":
         lock = json.loads(Path(args.lock_file).read_text(encoding="utf-8"))
+        product = lock.get("product")
+        try:
+            changelog_zh, changelog_en = load_bilingual_changelog(
+                product, args.changelog_zh, args.changelog_en
+            )
+        except ValueError as exc:
+            sys.exit(str(exc))
         checksums = parse_checksum_files(args.checksums_dir) if args.checksums_dir else []
-        manual = None
-        if args.manual_notes and Path(args.manual_notes).is_file():
-            manual = Path(args.manual_notes).read_text(encoding="utf-8")
-        prev_tag, prev_lock, changes = None, None, {}
+        prev_tag, prev_lock = (None, None)
         if not args.no_gh:
-            prev_tag, prev_lock = _find_previous_release(args.repo, lock.get("product"))
-            changes = fetch_cross_repo_changes(lock, prev_lock, args.repo)
+            prev_tag, prev_lock = _find_previous_release(args.repo, product)
         body = render_release_notes(
             lock,
+            changelog_zh=changelog_zh,
+            changelog_en=changelog_en,
             checksums=checksums,
-            changes=changes,
             previous_tag=prev_tag,
-            manual_notes=manual,
+            previous_lock=prev_lock,
             workspace_repo=args.repo,
         )
         if args.output:

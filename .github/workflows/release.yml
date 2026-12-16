@@ -32,6 +32,9 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Verify bilingual changelog for release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 tools/release_notes.py check-changelog "$GITHUB_REF_NAME"
       - name: Check out desktop
         uses: actions/checkout@v7
         with:
@@ -451,7 +454,8 @@ jobs:
           test "$(gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft)" = true
           python3 tools/release_notes.py generate release.lock.json \
             --checksums-dir staged/release-checksums \
-            --manual-notes "docs/changelogs/${GITHUB_REF_NAME}.md" \
+            --changelog-zh docs/CHANGELOG.md \
+            --changelog-en docs/CHANGELOG.en.md \
             --output release-notes.md
           gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" staged/release-packages/* --clobber
           gh release edit "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md --draft=false

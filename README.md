@@ -6,7 +6,7 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg)](#开源许可证)
 [![English README](https://img.shields.io/badge/README-English-blue)](README_en.md)
 
-简体中文 | [English](README_en.md) · [开发指南](CONTRIBUTING.md) · [架构与契约](docs/architecture.md) · [构建与发行](docs/releases.md)
+简体中文 | [English](README_en.md) · [更新日志](docs/CHANGELOG.md) · [开发指南](CONTRIBUTING.md) · [架构与契约](docs/architecture.md) · [构建与发行](docs/releases.md)
 
 **BBK Cappuccino** 是**步步高（BBK）i518 / i518B 音乐手机**的跨平台 3D 桌面模拟器项目，原生支持 **Linux（x64 / ARM64）**、**macOS（Apple Silicon / Intel）** 与 **Windows（x64）**。
 
