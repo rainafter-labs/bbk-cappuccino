@@ -223,11 +223,11 @@ jobs:
             targets: aarch64-unknown-linux-gnu
             cross_targets: ''
             explicit_target_flag: false
-          # Why: GitHub macOS arm64 runner 容量紧张，合并 arm64 与 x64 到同一台 macos-15
-          # 可减少一半排队竞争，同时复用同机依赖、proc-macro 编译结果与 Cargo 缓存。
+          # Why: 切换至容量更宽松的 macos-26 并合并 arm64 与 x64 到单台 runner，
+          # 减少排队超时同时复用同机依赖、proc-macro 编译结果与 Cargo 缓存。
           - name: macos (arm64 + x64)
             artifact_name: macos
-            os: macos-15
+            os: macos-26
             targets: aarch64-apple-darwin x86_64-apple-darwin
             cross_targets: x86_64-apple-darwin
             explicit_target_flag: true

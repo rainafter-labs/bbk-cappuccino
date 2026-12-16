@@ -11,7 +11,7 @@
 
 1. 推送 `v*` 产品标签后，`resolve` 阶段先运行 `python3 tools/release_notes.py check-changelog <tag>`，校验[更新日志](CHANGELOG.md)与[英文更新日志](CHANGELOG.en.md)均已包含该版本的非空章节；缺失、重复或内容为空时会立即中止构建。随后在 Desktop 选定提交上读取兼容范围，按语义版本从高到低筛选稳定发行版。跳过草稿、预发布、平台不全、缺少摘要或契约不兼容的版本。网络错误和摘要不匹配会中止构建。
 2. 解析器固定上游提交、平台摘要、协议金标清单摘要和 Web ZIP 摘要。主仓库追加产品标签和工作区提交。各平台消费同一份 `release.lock.json`。
-3. 产品标签构建先把锁定清单内嵌在 Release 草稿正文标记中（不向公开 Assets 挂载额外元数据文件）。重试时自动提取并校验该清单。前端构建与契约测试在 `frontend` 任务运行一次后复用至五个平台，各平台重新校验下载内容、版本、目标平台及真实 Sidecar 握手（`macos-x64` 在 `macos-15` 上交叉编译并通过 Rosetta 2 运行握手测试）。失败时保留草稿。
+3. 产品标签构建先把锁定清单内嵌在 Release 草稿正文标记中（不向公开 Assets 挂载额外元数据文件）。重试时自动提取并校验该清单。前端构建与契约测试在 `frontend` 任务运行一次后复用至五个平台，各平台重新校验下载内容、版本、目标平台及真实 Sidecar 握手（`macos-x64` 在 `macos-26` 上交叉编译并通过 Rosetta 2 运行握手测试）。失败时保留草稿。
 4. 五个平台全部通过后，`publish` 按产品标签逐一核对 7 个安装包的文件名与 SHA-256。Linux x64、ARM64 各发布普通版和完整版，macOS 发布两个架构的 DMG，Windows 发布 x64 ZIP。`tools/release_notes.py` 从 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.en.md](CHANGELOG.en.md) 提取对应版本章节并拼接组件版本表、跨仓库对比链接、SHA-256 校验和与 `release.lock.json` 后正式发布。macOS `.dmg` 内置标准 `BBK Cappuccino.app`（ad-hoc 签名）与 `/Applications` 快捷方式；Linux 使用单文件 AppImage。Windows 为便携目录，需要完整解压并保留 `vendor/` 与许可材料。
 
 发布新版本前，请在 [CHANGELOG.md](CHANGELOG.md) 与 [CHANGELOG.en.md](CHANGELOG.en.md) 中维护对应的 `## [vX.Y.Z] - YYYY-MM-DD` 章节（日常改动可先写入 `## [未发布]` / `## [Unreleased]`）。更新日志面向最终用户，需用通俗语言写清具体变化、适用平台或场景以及带来的直接效果，避免堆砌内部工程术语或空泛描述。本地可先运行 `python3 tools/release_notes.py check-changelog vX.Y.Z` 确认双语章节格式无误后再打标签。
