@@ -23,8 +23,8 @@ The previews below are linked directly from the three upstream component reposit
 | Main View | White Chassis Reflection | Non-Laminated Screen Closeup |
 | :---: | :---: | :---: |
 | ![Main View](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-main-use.png) | ![White Chassis Reflection](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-white-reflection.png) | ![Non-Laminated Screen Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-white-screen-bezel.png) |
-| **Keypad Backlight Closeup** | **Rear Camera Closeup** | **Battery Settings** |
-| ![Keypad Backlight Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-black-keypad-backlight.png) | ![Rear Camera Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-back-camera.png) | ![Battery Settings](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-settings-battery.png) |
+| **Keypad Backlight Closeup** | **Rear Camera Closeup** | **Settings UI** |
+| ![Keypad Backlight Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-black-keypad-backlight.png) | ![Rear Camera Closeup](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-back-camera.png) | ![Settings UI](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-settings-battery.png) |
 
 ### Native Emulator Firmware Frames ([bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator))
 
