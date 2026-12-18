@@ -20,11 +20,11 @@
 
 ### 桌面应用实机效果（[bbk-cappuccino-desktop](https://github.com/rainafter-labs/bbk-cappuccino-desktop)）
 
-| 主界面 | 白色机身反光 | 屏幕内腔特写 |
+| 主界面 | 白色机身反光 | 非全贴合屏幕特写 |
 | :---: | :---: | :---: |
-| ![主界面](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-main-use.png) | ![白色机身反光](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-white-reflection.png) | ![屏幕内腔特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-white-screen-bezel.png) |
-| **键盘背光特写** | **背面镜头特写** | **显示设置** |
-| ![键盘背光特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-black-keypad-backlight.png) | ![背面镜头特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-back-camera.png) | ![显示设置](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-settings-display.png) |
+| ![主界面](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-main-use.png) | ![白色机身反光](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-white-reflection.png) | ![非全贴合屏幕特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-white-screen-bezel.png) |
+| **键盘背光特写** | **背面镜头特写** | **电池设置** |
+| ![键盘背光特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-black-keypad-backlight.png) | ![背面镜头特写](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/closeup-back-camera.png) | ![电池设置](https://raw.githubusercontent.com/rainafter-labs/bbk-cappuccino-desktop/main/docs/assets/app-settings-battery.png) |
 
 ### 模拟器原生固件画面（[bbk-cappuccino-emulator](https://github.com/rainafter-labs/bbk-cappuccino-emulator)）
 
