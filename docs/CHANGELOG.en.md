@@ -8,6 +8,29 @@ This file documents user-facing features, improvements, and fixes in each public
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-19
+
+### Added
+
+- **Cross-platform light/dark theme synced with the 3D studio**: Added an appearance theme setting that switches both the app UI and the 3D studio backdrop/stage seamlessly, including Linux cold-start and live-toggle support.
+- **Follow-system interface language**: Added a System option to Language settings so the app automatically defaults to Chinese or English based on your OS locale.
+- **Window state persistence and flicker-free startup**: Remembers the main window's position, size, and maximized state across restarts, and waits until the first 3D frame and lighting are initialized before revealing the window to prevent startup flicker.
+- **Native interaction guards, frosted glass tooltips, and one-click log copy**: Added native desktop interaction guards and viewport-aware frosted glass tooltips, added one-click diagnostic log copying, and made repository entries clickable links to GitHub in the open-source licenses detail view.
+- **Liquid Glass battery slider and dynamic app version**: Replaced the battery level control with a green Liquid Glass slider, updated the About copy, and displayed the app version dynamically.
+
+### Changed
+
+- **Photo-calibrated white and black i518 3D hardware**: Rebuilt the rear camera's slim metal inner ring and three-element lens group with layered rendering to mask sensor glare; smoothed rear shell corner curvature and highlights, made the headphone jack flush, recessed the bottom port, and refined keypad stroke proportions.
+- **Refined Settings navigation and canvas interactions**: Reduced Settings sidebar switching latency with cleaner copy, defaulted the menu's Settings shortcut to the Battery & Peripherals tab, and removed double-click camera toggling on the canvas to avoid accidental triggers.
+
+### Fixed
+
+- **Prevented rear-view clicks from hitting front keys**: Clicking the back of the phone or areas occluded by the housing no longer passes through to trigger front keypad buttons.
+- **Disabled whole-page zoom and fixed titlebar dragging**: Blocked WebView and touch-gesture whole-page zooming while keeping two-finger 3D canvas gestures intact, and restored dragging on the immersive main window titlebar.
+- **Eliminated false low-FPS warnings and fixed live diagnostics**: Triggered performance warnings only when sustained active 3D rendering averages below 30 FPS for 5 seconds, removing false alerts on idle frames; fixed draw-call stats and enabled live FPS/log updates.
+- **Fixed tooltip overlap, keycap transmission flicker, and firmware clear persistence**: Fixed top-layer tooltip clipping and overlap in expanded states, kept crystal keycap transmission consistent while rotating in Ultra quality, and ensured clearing the firmware folder persists across restarts.
+- **Preserved FAT16 hidden and system attributes in virtual SD sync**: Kept and synced FAT16 hidden/system attributes during two-way host folder sync and offline image rebuilds (via `.hidden` on Linux and hidden file attributes on Windows), preventing system folders such as `@JAVA` from appearing unexpectedly.
+
 ## [v0.2.1] - 2026-12-16
 
 ### Fixed
