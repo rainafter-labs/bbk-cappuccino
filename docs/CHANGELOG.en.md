@@ -8,6 +8,12 @@ This file documents user-facing features, improvements, and fixes in each public
 
 ## [Unreleased]
 
+## [v0.3.1] - 2026-12-19
+
+### Fixed
+
+- **Fixed lagging Liquid Glass refraction on the toolbar during phone motion**: While rotating or dragging the 3D phone, toolbar glass now reuses scene scissor bounds and the shared backdrop texture to refresh sampling over visible regions; during slow consecutive frames it coalesces at most one adjacent frame, and immediately syncs the latest frame once settled, when the LCD updates, or when a popover opens.
+
 ## [v0.3.0] - 2026-12-19
 
 ### Added
