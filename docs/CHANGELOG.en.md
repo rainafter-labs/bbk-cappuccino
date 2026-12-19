@@ -8,6 +8,19 @@ This file documents user-facing features, improvements, and fixes in each public
 
 ## [Unreleased]
 
+## [v0.3.2] - 2026-12-19
+
+### Added
+
+- **Direct compressed audio passthrough and chunked playback**: Long tracks and firmware-requested compressed audio can now be streamed in chunks and decoded directly via Web Audio on the desktop, automatically falling back to WAV if decoding fails—fixing silent playback for tracks exceeding the single-frame limit.
+
+### Fixed
+
+- **Fixed background music pause/resume and sound-effect conflicts**: Stopping UI or notification tones no longer stops active background music or resets its progress; background music now suspends and resumes reliably per firmware logic, and paused tracks can resume even after being evicted from the audio cache.
+- **Fixed power-on via long-pressing the End key**: Resolved an issue where holding the End key for two seconds after powering off failed to boot the phone back up.
+- **Fixed QQ2010 and QQ Browser networking crashes**: Prevented null-callback crashes caused by spurious write notifications, extended the legacy vtable for QQ Browser plugin compatibility, short-circuited obsolete background config polling to avoid heap exhaustion, and blocked dead relay hosts.
+- **Improved missing factory-asset hints and crash diagnostics**: Displays a warning in Settings when the firmware folder lacks a factory `config/` folder or archive and automatically rebuilds internal storage once supplied; latches the first fatal error headline so long stack traces or generic exit events do not overwrite the root cause.
+
 ## [v0.3.1] - 2026-12-19
 
 ### Fixed
