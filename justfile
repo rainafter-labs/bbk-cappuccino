@@ -70,6 +70,17 @@ check-diff:
     meta --strict --parallel exec git diff --cached --check
     meta --strict --parallel exec git diff --check
 
+# 校验虚拟机串行互斥前置条件（target: mac26 | win11）
+check-vm target:
+    python3 tools/check_vm_exclusive.py {{quote(target)}}
+
+# 发 PR 前本地硬门禁：产物/空白卫生 + 工具单测 + 契约与测试
+verify-pr:
+    python3 tools/check_pr_hygiene.py
+    python3 -m unittest discover -s tools
+    just test-contracts
+    just test
+
 check: sync
     cd desktop && pnpm lint && pnpm fmt:check
     cd desktop && pnpm build && pnpm typecheck
